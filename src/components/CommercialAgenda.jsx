@@ -1,3 +1,5 @@
+import TaskCalendar from './TaskCalendar'
+import { formatVisitTime, visitDate, visitLocalTime } from '../lib/visitTime'
 import { useEffect, useState } from 'react'
 import { fetchTasks, filterTasks, localDate, updateTaskStatus } from '../lib/tasks'
 
@@ -13,12 +15,13 @@ export default function CommercialAgenda({language, leads, visits, onLead, onTas
  const [error,setError] = useState(false)
  const [statusError,setStatusError] = useState(false)
  const [savingTask,setSavingTask] = useState(null)
- const [today,setToday] = useState(localDate)
+ const [today,setToday] = useState(() => visitLocalTime(new Date()).slice(0,10))
+ const [monthly,setMonthly] = useState(false)
  const [selectedDate,setSelectedDate] = useState(null)
  useEffect(()=>{
    let active = true
    fetchTasks().then(rows=>{if(active)setTasks(rows)}).catch(()=>{if(active)setError(true)})
-   const timer = setInterval(()=>setToday(localDate()),60000)
+   const timer = setInterval(()=>setToday(visitLocalTime(new Date()).slice(0,10)),60000)
    return ()=>{active=false;clearInterval(timer)}
  },[])
  const activeDate = selectedDate || today
@@ -43,7 +46,7 @@ export default function CommercialAgenda({language, leads, visits, onLead, onTas
  const date = value=>new Date(value).toLocaleDateString(language)
  const upcomingVisits=visits.filter(v=>['scheduled','confirmed'].includes(v.status))
  const allTasks=filterTasks(tasks || [],'all')
- const scheduledDays=new Set([...allTasks.map(t=>t.due_date),...upcomingVisits.map(v=>localDate(new Date(v.scheduledAt)))])
+ const scheduledDays=new Set([...allTasks.map(t=>t.due_date),...upcomingVisits.map(v=>visitLocalTime(v.scheduledAt).slice(0,10))])
  const groups = [
    {
      kind:'task',
@@ -56,10 +59,10 @@ export default function CommercialAgenda({language, leads, visits, onLead, onTas
    {
      kind:'visit',
      label:c.visits,
-     items:upcomingVisits.filter(visit=>localDate(new Date(visit.scheduledAt))===activeDate)
-       .sort((a,b)=>new Date(a.scheduledAt)-new Date(b.scheduledAt)),
+     items:upcomingVisits.filter(visit=>visitLocalTime(visit.scheduledAt).slice(0,10)===activeDate)
+       .sort((a,b)=>visitDate(a.scheduledAt)-visitDate(b.scheduledAt)),
      name:visit=>visit.contactName,
-     detail:visit=>new Date(visit.scheduledAt).toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit'}),
+     detail:visit=>formatVisitTime(visit.scheduledAt,language,{hour:'2-digit',minute:'2-digit'}),
      open:onVisit,
      empty:c.empty,
    },
@@ -92,7 +95,13 @@ export default function CommercialAgenda({language, leads, visits, onLead, onTas
    setSelectedDate(localDate(next))
  }
  return <section className="commercial-agenda" aria-label={ui.week}>
-   <div className="agenda-calendar">
+   <div className="agenda-view-picker">
+     <button type="button" className="outline-button" aria-pressed={monthly} onClick={()=>setMonthly(value=>!value)}>
+       {monthly ? {pt:'Semana',es:'Semana',en:'Week'}[language] : {pt:'Calendário mensal',es:'Calendario mensual',en:'Monthly calendar'}[language]}
+     </button>
+   </div>
+   {monthly ? <TaskCalendar tasks={allTasks} visits={upcomingVisits} language={language} onEdit={onTask} onVisit={onVisit} initialDate={activeDate} />
+   : <><div className="agenda-calendar">
      <div className="agenda-calendar-head">
        <h3>{activeDay.toLocaleDateString(language,{weekday:'long',day:'numeric',month:'long'})}</h3>
        <div className="agenda-week-actions">
@@ -126,6 +135,6 @@ export default function CommercialAgenda({language, leads, visits, onLead, onTas
      </button>)}
      {!group.items.length && <p>{group.empty}</p>}
      {group.kind==='task' && statusError && <p role="alert">{taskStatus.error}</p>}
-   </section>)}
+   </section>)}</>}
  </section>
 }

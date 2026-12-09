@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-export default function EditorDialog({ title, closeLabel, onClose, busy = false, children }) {
+export default function EditorDialog({ title, closeLabel, onClose, busy = false, className = '', children }) {
   const sheet = useRef(null)
   const close = useRef(onClose)
   const pending = useRef(busy)
@@ -30,7 +30,7 @@ export default function EditorDialog({ title, closeLabel, onClose, busy = false,
       previous?.focus()
     }
   }, [])
-  return <div className="dashboard-editor-overlay" role="dialog" aria-modal="true" aria-label={title}>
+  return <div className={`dashboard-editor-overlay ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title}>
     <div className="dashboard-editor-backdrop" onClick={() => !busy && onClose()} />
     <section className="dashboard-editor-sheet" ref={sheet} tabIndex={-1}>
       <div className="dashboard-editor-head">

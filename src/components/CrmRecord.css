@@ -43,3 +43,70 @@
  .crm-record-actions > span { width:auto; text-align:left; }
  .page-shell .dashboard-property-panel { align-items:flex-start; }
 }
+
+.page-shell .crm-record-summary.has-collapsed-actions {
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:start;
+  gap:12px;
+}
+@media (min-width:761px) {
+  .page-shell .crm-record-summary.has-image.has-collapsed-actions {
+    grid-template-columns:112px minmax(0,1fr) auto;
+  }
+}
+@media (max-width:760px) {
+  .page-shell .crm-record-summary.has-image.has-collapsed-actions { grid-template-columns:minmax(0,1fr); }
+}
+.has-collapsed-actions .crm-record-actions { flex-wrap:nowrap; }
+.has-collapsed-actions .crm-record-actions > span { width:auto; }
+.page-shell .crm-record-actions .crm-record-options-toggle {
+  width:36px;
+  padding:0;
+  display:grid;
+  place-items:center;
+  letter-spacing:.12em;
+  border:0;
+}
+.crm-record-options {
+  position:fixed;
+  inset:var(--options-top, auto) var(--options-right, 8px) var(--options-bottom, auto) auto;
+  margin:0;
+  padding:4px;
+  width:fit-content;
+  max-width:calc(100vw - 16px);
+  max-height:min(var(--options-height, 220px), 220px);
+  overflow:auto;
+  border:0;
+  background:var(--paper);
+  color:var(--ink);
+  box-shadow:0 6px 20px rgb(32 25 20 / 12%);
+}
+.crm-record-options-list {
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.page-shell .crm-record-actions .crm-record-options-list > li > :is(button, a) {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  box-sizing:border-box;
+  width:100%;
+  min-height:40px;
+  margin:0;
+  padding:8px 16px;
+  border:0;
+  text-align:start;
+  font-family:inherit;
+  font-size:var(--type-caption);
+  font-weight:400;
+  line-height:1.35;
+  text-transform:none;
+  letter-spacing:normal;
+}
+.page-shell .crm-record-options :is(button:not(:disabled),a):hover { background:var(--paper-deep); }
+
+@container (max-width:440px) {
+  .has-collapsed-actions .crm-record-actions { flex-direction:column-reverse; align-items:flex-end; }
+  .has-collapsed-actions .crm-record-actions > span { text-align:right; }
+}
