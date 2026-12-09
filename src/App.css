@@ -3949,7 +3949,7 @@
 .dashboard-entry-tools .dashboard-utilities select { min-width:8rem; }
 .dashboard-auth-shell { width:min(100%,27rem); margin-inline:auto; grid-template-columns:minmax(0,1fr); }
 .dashboard-login-brand { display:grid; justify-items:center; gap:16px; margin-bottom:24px; }
-.dashboard-login-brand img { display:block; height:auto; filter:brightness(0); }
+.dashboard-login-brand img { display:block; width:128px; height:auto; filter:brightness(0); }
 .page-shell .dashboard-page .dashboard-login-brand h1 {
   justify-self: start;
   margin: 0;
@@ -3961,8 +3961,11 @@
   .dashboard-auth-shell .dashboard-auth-card { padding:20px; }
 }
 .agenda-view-picker { display:flex; justify-content:flex-end; padding:12px 20px 0; }
-.agenda-view-picker .outline-button { padding:6px 12px; }
-.commercial-agenda > .task-calendar { border:0; max-width:none; }
+.commercial-agenda > .task-calendar { border:0; max-width:none; padding:16px 20px; }
+.commercial-agenda > .task-calendar .task-calendar-scroll { margin-top:12px; }
+@media (max-width:480px) {
+  .agenda-view-picker,.commercial-agenda > .task-calendar { padding-inline:12px; }
+}
 
 .dashboard-page.schedule-visit-dialog { display:contents; }
 .schedule-editor .dashboard-editor-sheet {

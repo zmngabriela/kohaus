@@ -94,22 +94,32 @@ export default function CommercialAgenda({language, leads, visits, onLead, onTas
    next.setDate(next.getDate()+delta*7)
    setSelectedDate(localDate(next))
  }
+ function calendarHeader({ title, previous, next, today, previousLabel, nextLabel }) {
+   return <div className="agenda-calendar-head">
+     <h3>{title}</h3>
+     <div className="agenda-week-actions">
+       <button type="button" onClick={previous} aria-label={previousLabel}>‹</button>
+       <button type="button" onClick={today}>{ui.today}</button>
+       <button type="button" onClick={next} aria-label={nextLabel}>›</button>
+     </div>
+   </div>
+ }
  return <section className="commercial-agenda" aria-label={ui.week}>
    <div className="agenda-view-picker">
-     <button type="button" className="outline-button" aria-pressed={monthly} onClick={()=>setMonthly(value=>!value)}>
-       {monthly ? {pt:'Semana',es:'Semana',en:'Week'}[language] : {pt:'Calendário mensal',es:'Calendario mensual',en:'Monthly calendar'}[language]}
+     <button type="button" className="crm-create-button" aria-pressed={monthly} onClick={()=>setMonthly(value=>!value)}>
+       {monthly ? {pt:'Calendário semanal',es:'Calendario semanal',en:'Weekly calendar'}[language] : {pt:'Calendário mensal',es:'Calendario mensual',en:'Monthly calendar'}[language]}
      </button>
    </div>
-   {monthly ? <TaskCalendar tasks={allTasks} visits={upcomingVisits} language={language} onEdit={onTask} onVisit={onVisit} initialDate={activeDate} />
+   {monthly ? <TaskCalendar tasks={allTasks} visits={upcomingVisits} language={language} onEdit={onTask} onVisit={onVisit} initialDate={activeDate} renderHeader={calendarHeader} />
    : <><div className="agenda-calendar">
-     <div className="agenda-calendar-head">
-       <h3>{activeDay.toLocaleDateString(language,{weekday:'long',day:'numeric',month:'long'})}</h3>
-       <div className="agenda-week-actions">
-         <button type="button" onClick={()=>moveWeek(-1)} aria-label={ui.previous}>‹</button>
-         <button type="button" onClick={()=>setSelectedDate(null)}>{ui.today}</button>
-         <button type="button" onClick={()=>moveWeek(1)} aria-label={ui.next}>›</button>
-       </div>
-     </div>
+     {calendarHeader({
+       title: activeDay.toLocaleDateString(language,{weekday:'long',day:'numeric',month:'long'}),
+       previous: () => moveWeek(-1),
+       next: () => moveWeek(1),
+       today: () => setSelectedDate(null),
+       previousLabel: ui.previous,
+       nextLabel: ui.next,
+     })}
      <div className="agenda-week" role="group" aria-label={ui.week}>{days.map(day=>{
        const key=localDate(day)
        return <button key={key} type="button" aria-label={day.toLocaleDateString(language,{dateStyle:'full'})}

@@ -502,7 +502,7 @@ describe('KOHAUS app regressions', () => {
     await user.click(screen.getByRole('button', { name: 'Dashboard', exact:true }))
     await user.click(screen.getByRole('button', { name:'Monthly calendar' }))
     expect(screen.getByRole('region', { name:'Visits and tasks calendar' })).toBeVisible()
-    await user.click(screen.getByRole('button', { name:'Week' }))
+    await user.click(screen.getByRole('button', { name:'Weekly calendar' }))
     expect(screen.getByRole('group', { name:'Agenda week' })).toBeVisible()
   })
 

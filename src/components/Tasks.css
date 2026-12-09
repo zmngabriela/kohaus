@@ -94,7 +94,6 @@
   .task-calendar th,.task-calendar td { padding:3px 1px; }
   .task-calendar th { text-align:center; font-size:var(--type-caption); }
 }
-.task-calendar caption { text-align:left; font-size:var(--type-caption); color:var(--copy); padding-bottom:10px; }
 .tasks-actions .task-calendar-link { display:inline-flex; align-items:center; min-height:44px; box-sizing:border-box; padding:10px 16px; border:1px solid var(--line-strong); color:var(--ink); background:var(--paper); text-decoration:none; font:inherit; }
 
 .task-calendar.is-standalone { max-width:none; }

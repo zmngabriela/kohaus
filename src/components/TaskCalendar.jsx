@@ -13,12 +13,12 @@ export function taskCalendarLink(task) {
   })}`
 }
 
-export default function TaskCalendar({ tasks, visits = [], language, onEdit, onVisit, disabled, initialDate, standalone = false }) {
+export default function TaskCalendar({ tasks, visits = [], language, onEdit, onVisit, disabled, initialDate, standalone = false, renderHeader }) {
   const [month, setMonth] = useState(() => {
     const date = initialDate ? new Date(initialDate + 'T12:00:00') : new Date()
     return new Date(date.getFullYear(), date.getMonth(), 1)
   })
-  const caption = onVisit && {pt:'Calendário de visitas e tarefas',es:'Calendario de visitas y tareas',en:'Visits and tasks calendar'}[language]
+  const calendarLabel = onVisit && {pt:'Calendário de visitas e tarefas',es:'Calendario de visitas y tareas',en:'Visits and tasks calendar'}[language]
   const c = {
     pt: ['Calendário de tarefas', 'Mês anterior', 'Próximo mês', 'Hoje', 'Alta', 'Média', 'Baixa', 'Concluída'],
     es: ['Calendario de tareas', 'Mes anterior', 'Mes siguiente', 'Hoy', 'Alta', 'Media', 'Baja', 'Completada'],
@@ -29,16 +29,27 @@ export default function TaskCalendar({ tasks, visits = [], language, onEdit, onV
   const cells = Array.from({length: Math.ceil((offset + count) / 7) * 7}, (_, i) => new Date(month.getFullYear(), month.getMonth(), i - offset + 1))
   const shift = delta => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1))
   const monthLabel = new Intl.DateTimeFormat(language, {month:'long', year:'numeric'}).format(month)
-  return <section className={standalone ? "task-calendar is-standalone" : "task-calendar"} aria-label={caption || c[0]}>
-    <div className="task-calendar-head">
+  const goToCurrentMonth = () => {
+    const today = new Date()
+    setMonth(new Date(today.getFullYear(), today.getMonth(), 1))
+  }
+  return <section className={standalone ? "task-calendar is-standalone" : "task-calendar"} aria-label={calendarLabel || c[0]}>
+    {renderHeader ? renderHeader({
+      title:monthLabel,
+      previous:() => shift(-1),
+      next:() => shift(1),
+      today:goToCurrentMonth,
+      previousLabel:c[1],
+      nextLabel:c[2],
+    }) : <div className="task-calendar-head">
       {!standalone && <h3>{monthLabel}</h3>}
       <div className="task-calendar-navigation">
       {standalone && <span className="task-calendar-month" aria-live="polite">{monthLabel}</span>}
       <button type="button" aria-label={c[1]} onClick={() => shift(-1)}>←</button>
-      <button type="button" onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>{c[3]}</button>
+      <button type="button" onClick={goToCurrentMonth}>{c[3]}</button>
       <button type="button" aria-label={c[2]} onClick={() => shift(1)}>→</button>
-    </div></div>
-    <div className="task-calendar-scroll"><table aria-label={standalone ? caption || c[0] : undefined}>{!standalone && <caption>{caption || c[0]}</caption>}<thead><tr>{Array.from({length:7}, (_, i) => <th key={i} scope="col">{new Intl.DateTimeFormat(language, {weekday:'short'}).format(new Date(2026, 0, 5 + i))}</th>)}</tr></thead>
+    </div></div>}
+    <div className="task-calendar-scroll"><table aria-label={calendarLabel || c[0]}><thead><tr>{Array.from({length:7}, (_, i) => <th key={i} scope="col">{new Intl.DateTimeFormat(language, {weekday:'short'}).format(new Date(2026, 0, 5 + i))}</th>)}</tr></thead>
       <tbody>{Array.from({length:cells.length / 7}, (_, week) => <tr key={week}>{cells.slice(week * 7, week * 7 + 7).map(date => {
         const day = localDate(date)
         return <td key={day} className={date.getMonth() !== month.getMonth() ? 'outside-month' : ''}>
