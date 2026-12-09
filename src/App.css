@@ -675,6 +675,12 @@
   font-family: inherit;
 }
 
+.dashboard-auth-form input:is(:autofill, :-webkit-autofill) {
+  box-shadow: inset 0 0 0 1000px var(--field);
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+}
+
 .dashboard-auth-error {
   margin: 0;
   color: #9a2f2f;
@@ -3530,7 +3536,7 @@
 .page-shell .dashboard-page :is(form,.crm-extension-form) .custom-select-trigger :is(span,strong) {
   font-size:inherit;
 }
-.page-shell .dashboard-page :is(.dashboard-editor-sheet .dashboard-editor-close,.tasks-actions > button,.crm-extension-form > fieldset > button,form button[type='submit'],.dashboard-editor-actions .dashboard-editor-secondary) {
+.page-shell .dashboard-page :is(.dashboard-editor-sheet .dashboard-editor-close,.tasks-actions > :is(button,.task-calendar-link),.crm-extension-form > fieldset > button,form button[type='submit'],.dashboard-editor-actions .dashboard-editor-secondary) {
   min-height:34px;
   padding:6px 12px;
   font-size:var(--type-caption);
@@ -3557,7 +3563,7 @@
 }
 .dashboard-page .crm-list-heading > h2,
 .crm-record-page .crm-section-heading > h1,
-.dashboard-page .tasks-section .dashboard-editor-head > h2 { font-size:var(--type-heading); }
+.dashboard-page .schedule-editor .dashboard-editor-head > h2 { font-size:var(--type-heading); }
 .page-shell :is(.crm-create-button,.invoice-toolbar .outline-button,.dashboard-lead-actions > button) {
   display:inline-flex;
   align-items:center;
@@ -3895,7 +3901,6 @@
   color:var(--ink);
 }
 .dashboard-utilities > a.outline-button:hover { background:var(--paper-deep); }
-.dashboard-entry-tools { margin: 16px auto 0; max-width: 24rem; padding-inline: 20px; }
 @media (max-width: 720px) {
   .dashboard-utilities { display: flex; flex-wrap: wrap; align-items: end; }
   .dashboard-utilities > .outline-button { width: auto; }
@@ -3925,3 +3930,56 @@
 .crm-footer nav > button { border: 0; padding: 0; background: none; cursor: pointer; }
 .crm-footer nav > button:hover { opacity: .7; }
 .crm-footer nav :is(a, button):focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+
+/* The CRM fills the viewport while its navigation and content scroll independently. */
+.crm-viewport { height:100dvh; min-height:0; overflow:hidden; }
+.crm-viewport > .dashboard-page { flex:1 1 0; min-height:0; overflow:auto; }
+.crm-viewport > .dashboard-page:has(> .dashboard-workspace) { overflow:hidden; }
+.crm-viewport .dashboard-workspace { height:100%; grid-template-rows:minmax(0,1fr); align-items:stretch; }
+.crm-viewport .dashboard-sidebar { position:static; align-content:start; min-height:0; overflow-y:auto; }
+.crm-viewport .dashboard-content { min-height:0; overflow:auto; scrollbar-gutter:stable; }
+@media (max-width: 760px) {
+  .crm-viewport .dashboard-workspace { grid-template-rows:auto minmax(0,1fr); gap:12px; }
+  .crm-viewport .dashboard-sidebar { max-height:34dvh; }
+}
+.dashboard-entry-tools { margin-top: 16px; padding-inline: clamp(20px, 4vw, 44px); }
+.dashboard-entry-tools .dashboard-utilities { display:flex; flex-wrap:nowrap; align-items:end; justify-content:space-between; gap:12px; }
+.dashboard-entry-tools .dashboard-utilities > a { width:auto; padding-inline:0; }
+.dashboard-entry-tools .dashboard-utilities > label { flex:none; }
+.dashboard-entry-tools .dashboard-utilities select { min-width:8rem; }
+.dashboard-auth-shell { width:min(100%,27rem); margin-inline:auto; grid-template-columns:minmax(0,1fr); }
+.dashboard-login-brand { display:grid; justify-items:center; gap:16px; margin-bottom:24px; }
+.dashboard-login-brand img { display:block; height:auto; filter:brightness(0); }
+.page-shell .dashboard-page .dashboard-login-brand h1 {
+  justify-self: start;
+  margin: 0;
+  font-size: var(--type-heading);
+}
+.dashboard-auth-form .dashboard-auth-actions { display:grid; gap:8px; }
+.dashboard-auth-form .dashboard-auth-actions .outline-button { border-color:transparent; }
+@media (max-width:720px) {
+  .dashboard-auth-shell .dashboard-auth-card { padding:20px; }
+}
+.agenda-view-picker { display:flex; justify-content:flex-end; padding:12px 20px 0; }
+.agenda-view-picker .outline-button { padding:6px 12px; }
+.commercial-agenda > .task-calendar { border:0; max-width:none; }
+
+.dashboard-page.schedule-visit-dialog { display:contents; }
+.schedule-editor .dashboard-editor-sheet {
+  padding-inline:clamp(24px, 4vw, 44px);
+  padding-block-end:clamp(28px, 4vw, 48px);
+}
+
+.page-shell .dashboard-page .schedule-editor :is(input, select, textarea, .custom-select-trigger, .custom-select-option),
+.page-shell .dashboard-page .schedule-editor :is(.custom-select-trigger, .custom-select-option) :is(span, strong) {
+  font-size:var(--type-body);
+  font-weight:400;
+  letter-spacing:normal;
+  text-transform:none;
+}
+.page-shell .dashboard-page .schedule-editor .custom-select-trigger :is(span, strong) {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}

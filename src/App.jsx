@@ -1,3 +1,7 @@
+import SchedulePeriodFilter from './components/SchedulePeriodFilter'
+import { matchesSchedulePeriod, scheduleDate } from './lib/schedulePeriod'
+import EditorDialog from './components/EditorDialog'
+import { formatVisitTime, visitDate, visitInstant, visitLocalTime } from './lib/visitTime'
 import { formatContactName, formatContactNames } from './lib/contactName'
 import { isLocalInbox } from './lib/inbox'
 import { inboxDemo } from './lib/inboxDemo'
@@ -195,6 +199,8 @@ const VISIT_FORM_DEFAULTS = {
 }
 
 const VISIT_FILTER_DEFAULTS = {
+  start: '',
+  end: '',
   status: 'all',
   search: '',
 }
@@ -1764,7 +1770,7 @@ function buildGoogleCalendarLink(visit, property, client, language = 'es') {
     return ''
   }
 
-  const start = new Date(visit.scheduledAt)
+  const start = visitDate(visit.scheduledAt)
   if (Number.isNaN(start.getTime())) {
     return ''
   }
@@ -1830,25 +1836,12 @@ function filterDashboardPortalItems(items, filters) {
   })
 }
 
-function getDateTimestamp(value) {
-  const timestamp = new Date(value).getTime()
+function getVisitTimestamp(value) {
+  const timestamp = visitDate(value).getTime()
   return Number.isNaN(timestamp) ? 0 : timestamp
 }
 
-function toDatetimeLocalValue(value) {
-  if (!value) {
-    return ''
-  }
 
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return ''
-  }
-
-  const offset = date.getTimezoneOffset()
-  const localDate = new Date(date.getTime() - offset * 60 * 1000)
-  return localDate.toISOString().slice(0, 16)
-}
 
 function inferDestinationFromLead(lead) {
   const haystack = [lead.city, lead.address, lead.comments]
@@ -2542,7 +2535,7 @@ async function saveDashboardVisit(formState) {
 
   if (!hasSupabaseConfig || !supabase) {
     const next = [...readLocalStorage(VISITS_STORAGE_KEY), nextVisit].sort(
-      (left, right) => getDateTimestamp(left.scheduledAt) - getDateTimestamp(right.scheduledAt),
+      (left, right) => getVisitTimestamp(left.scheduledAt) - getVisitTimestamp(right.scheduledAt),
     )
     writeLocalStorage(VISITS_STORAGE_KEY, next)
     return next
@@ -2575,7 +2568,7 @@ async function updateDashboardVisit(id, patch) {
   if (!hasSupabaseConfig || !supabase) {
     const next = readLocalStorage(VISITS_STORAGE_KEY)
       .map((visit) => (visit.id === id ? { ...visit, ...patch } : visit))
-      .sort((left, right) => getDateTimestamp(left.scheduledAt) - getDateTimestamp(right.scheduledAt))
+      .sort((left, right) => getVisitTimestamp(left.scheduledAt) - getVisitTimestamp(right.scheduledAt))
     writeLocalStorage(VISITS_STORAGE_KEY, next)
     return next
   }
@@ -2839,8 +2832,11 @@ function filterDashboardClients(clients, filters) {
 }
 
 function filterDashboardVisits(visits, filters) {
+  const start = scheduleDate(filters.start)
+  const end = scheduleDate(filters.end)
   return visits
     .filter((visit) => filters.status === 'all' || visit.status === filters.status)
+    .filter((visit) => matchesSchedulePeriod(visitLocalTime(visit.scheduledAt).slice(0, 10), start, end))
     .filter((visit) => {
       const search = filters.search.trim().toLowerCase()
       if (!search) {
@@ -2856,7 +2852,7 @@ function filterDashboardVisits(visits, filters) {
         .filter(Boolean)
         .some((value) => value.toLowerCase().includes(search))
     })
-    .sort((left, right) => getDateTimestamp(left.scheduledAt) - getDateTimestamp(right.scheduledAt))
+    .sort((left, right) => getVisitTimestamp(left.scheduledAt) - getVisitTimestamp(right.scheduledAt))
 }
 
 function toggleSelection(values, candidate) {
@@ -3369,12 +3365,11 @@ function DashboardAuthGate({
   return (
     <main className="dashboard-page">
       <section className="dashboard-auth-shell">
-        <div className="dashboard-auth-copy">
-          <p className="section-label dashboard-label">{copy.auth.badge}</p>
-          <h1 className="section-title">{copy.auth.title}</h1>
-        </div>
-
         <div className="dashboard-auth-card">
+          <div className="dashboard-login-brand">
+            <img src="/brand/kohaus-logo.svg" alt="KOHAUS Real Estate" width="146" />
+            <h1>{copy.auth.submit}</h1>
+          </div>
           {authLoading ? (
             <div className="dashboard-auth-loading">
               <p>{copy.auth.loading}</p>
@@ -3442,6 +3437,7 @@ export default function App({ initialPage } = {}) {
     setLanguage(preferred)
     setRoute(current => ({ ...current, language: preferred }))
   }, [initialPage])
+  const dashboardContentRef = useRef(null)
   const propertyPhotoItemsRef = useRef([])
   const propertyPhotoInputRef = useRef(null)
   const [passwordSetup, setPasswordSetup] = useState(initialAuthCallback.active)
@@ -3785,6 +3781,9 @@ export default function App({ initialPage } = {}) {
 
   const copy = COPY[language]
   const historyRecord = historyView?.kind === dashboardSection && (dashboardSection === 'clients' ? dashboardClients : dashboardProperties).find(item => item.id === historyView.id)
+  useEffect(() => {
+    if (dashboardContentRef.current) dashboardContentRef.current.scrollTop = 0
+  }, [dashboardSection, historyRecord?.id])
   const historyButton = (kind,id) => <button type="button" onClick={()=>{setHistoryView({kind,id});window.scrollTo(0,0)}}>{copy.dashboard.historyTitle}</button>
   const leadSourceLabel = lead => lead.source === 'similar-property' ? similarInquiry[language].inquiryLabel : lead.source === 'catalog-alert' ? searchCopy[language].source : copy.ownerForm.sources[lead.source] || companyCopy[language].contact
   const leadSearch = leadFilters.search.trim().toLocaleLowerCase(language)
@@ -4351,18 +4350,24 @@ export default function App({ initialPage } = {}) {
     setVisitSaving(true)
     setDashboardNotice('')
     try {
+      const currentVisit = dashboardVisits.find(visit => visit.id === visitEditorId)
+      const scheduledAt = visitInstant(visitForm.scheduledAt, currentVisit?.scheduledAt)
+      if (!scheduledAt) throw new Error({
+        pt: 'Escolha um horário válido no fuso de Madrid.',
+        es: 'Elige una hora válida en la zona horaria de Madrid.',
+        en: 'Choose a valid time in the Madrid time zone.',
+      }[language])
       let next
       if (visitEditorId) {
-        const currentVisit = dashboardVisits.find((visit) => visit.id === visitEditorId)
         next = await updateDashboardVisit(visitEditorId, {
           clientId: visitForm.clientId, propertyId: visitForm.propertyId, leadId: visitForm.leadId,
           contactName: formatContactName(visitForm.contactName), contactPhone: visitForm.contactPhone,
-          contactEmail: visitForm.contactEmail, location: visitForm.location, scheduledAt: visitForm.scheduledAt,
+          contactEmail: visitForm.contactEmail, location: visitForm.location, scheduledAt,
           durationMinutes: Number(visitForm.durationMinutes || 60), status: visitForm.status, notes: visitForm.notes,
           history: [createHistoryEntry('Visit updated from dashboard.'), ...(currentVisit?.history || [])],
         })
       } else {
-        next = await saveDashboardVisit(visitForm)
+        next = await saveDashboardVisit({ ...visitForm, scheduledAt })
       }
 
       setDashboardVisits(next)
@@ -4375,7 +4380,6 @@ export default function App({ initialPage } = {}) {
       setVisitEditorId(null)
       setDataError('')
       setDashboardNotice(visitEditorId ? copy.dashboard.visitSaved : copy.dashboard.visitCreated)
-      goDashboard('visits')
     } catch (error) {
       console.error(error)
       setDataError(error.message || 'Não foi possível salvar a visita no banco de dados.')
@@ -4425,13 +4429,12 @@ export default function App({ initialPage } = {}) {
       contactPhone: visit.contactPhone || '',
       contactEmail: visit.contactEmail || '',
       location: visit.location || '',
-      scheduledAt: toDatetimeLocalValue(visit.scheduledAt),
+      scheduledAt: visitLocalTime(visit.scheduledAt),
       durationMinutes: String(visit.durationMinutes || 60),
       status: visit.status,
       notes: visit.notes || '',
     })
     setVisitEditorId(visit.id)
-    goDashboard('visits')
   }
 
   function openCreateVisit({lead, client, property} = {}) {
@@ -4450,7 +4453,6 @@ export default function App({ initialPage } = {}) {
       location: property?.privateAddress || [lead?.address, lead?.city].filter(Boolean).join(', '),
       notes: lead?.comments || '',
     })
-    goDashboard('visits')
   }
 
   function openCreateClientFromLead(lead) {
@@ -4696,21 +4698,21 @@ export default function App({ initialPage } = {}) {
     (route.view === 'dashboard' && ['clients', 'opportunities', 'leads'].includes(dashboardSection))
     || (route.view === 'property-editor' && creatingPropertyOwner)
   )
-  const showVisitPage = route.view === 'dashboard' && dashboardSection === 'visits' && visitEditorOpen
+  const showVisitDialog = route.view === 'dashboard' && visitEditorOpen
   const activeLead = route.view === 'dashboard' && dashboardSection === 'leads' && leads.find(lead => lead.id === shortcut?.leadId)
-  const viewingRecordPage = Boolean(showClientPage || showVisitPage || activeLead)
+  const viewingRecordPage = Boolean(showClientPage || activeLead)
   useEffect(() => {
     if (viewingRecordPage) window.scrollTo(0, 0)
-  }, [viewingRecordPage, showClientPage, showVisitPage, activeLead?.id])
+  }, [viewingRecordPage, showClientPage, activeLead?.id])
   const recordBackLabels = {
-    pt: {clients:'Voltar para clientes',visits:'Voltar para visitas',leads:'Voltar para leads',opportunities:'Voltar para oportunidades'},
-    es: {clients:'Volver a clientes',visits:'Volver a visitas',leads:'Volver a leads',opportunities:'Volver a oportunidades'},
-    en: {clients:'Back to clients',visits:'Back to viewings',leads:'Back to leads',opportunities:'Back to opportunities'},
+    pt: {clients:'Voltar para clientes',leads:'Voltar para leads',opportunities:'Voltar para oportunidades'},
+    es: {clients:'Volver a clientes',leads:'Volver a leads',opportunities:'Volver a oportunidades'},
+    en: {clients:'Back to clients',leads:'Back to leads',opportunities:'Back to opportunities'},
   }[language]
   const crmSiteHref = toSearch({ view: 'home', language })
 
   return (
-    <div className="page-shell">
+    <div className={`page-shell${isDashboardRoute && canOpenDashboard && !passwordSetup ? ' crm-viewport' : ''}`}>
       <Seo route={{...route, language}} property={selectedProperty} />
       {!isDashboardRoute && !passwordSetup && <Header
         copy={copy}
@@ -4721,7 +4723,7 @@ export default function App({ initialPage } = {}) {
         onOwnerClick={() => goOwnerForm('')}
         onOffMarketClick={() => { setCatalogFilters({ ...CATALOG_FILTER_DEFAULTS, operation: 'all' }); setOffMarketSelection(null); syncRoute({ ...route, view: 'off-market', language, operation: 'all', destination: 'todos', reference: '' }) }}
       />}
-      {(passwordSetup || showDashboardAuthGate) && <div className="dashboard-entry-tools"><DashboardUtilities copy={copy} language={language} siteHref={crmSiteHref} onLanguageChange={handleLanguageChange} /></div>}
+      {(passwordSetup || showDashboardAuthGate) && <div className="dashboard-entry-tools"><DashboardUtilities copy={copy} language={language} siteHref={crmSiteHref} onLanguageChange={handleLanguageChange} hideLanguageLabel /></div>}
 
       {isLocalInbox() && route.view === 'inbox-preview' && <main className="inbox-preview-page"><Suspense fallback={<p>…</p>}><Inbox language={language} {...inboxDemo} forceLocal userId="demo-preview" /></Suspense></main>}
 
@@ -4757,11 +4759,11 @@ export default function App({ initialPage } = {}) {
         />
       ) : null}
 
-      {route.view === 'dashboard' && canOpenDashboard && !showClientPage && !showVisitPage && !activeLead ? (
+      {route.view === 'dashboard' && canOpenDashboard && !showClientPage && !activeLead ? (
         <main className="dashboard-page">
           <section className="dashboard-shell dashboard-workspace">
             <DashboardSidebar copy={copy} language={language} section={dashboardSection} onSelect={goDashboard} account={authAccess} email={authSession?.user?.email} siteHref={crmSiteHref} onLanguageChange={handleLanguageChange} onSignOut={authSession ? handleSignOut : undefined} />
-            <div className="dashboard-content">
+            <div className="dashboard-content" ref={dashboardContentRef}>
             {historyRecord ? <RecordHistory userId={authSession?.user?.id || 'local'} key={historyRecord.id} record={historyRecord} client={historyView.kind==='clients'} language={language} properties={dashboardProperties} visits={dashboardVisits}
               labels={{...copy.dashboard.propertyFields,...copy.dashboard.clientFields,...copy.dashboard.visitStatusOptions,...copy.property.detailLabels}}
               onSchedule={()=>openShortcut('tasks',{draft:{client_id:historyRecord.id,title:commercialText[language].task+' · '+[historyRecord.name,historyRecord.surname].join(' ')},followup:true})}
@@ -4894,7 +4896,7 @@ export default function App({ initialPage } = {}) {
                 {filteredDashboardProperties.length ? (
                   <div className="dashboard-properties-grid">
                     {filteredDashboardProperties.map((property) => (
-                      <CrmRecord key={property.id} className="dashboard-property-card" language={language} title={property.title} image={property.photos?.[0]?.thumbnailUrl || property.photos?.[0]?.url}
+                      <CrmRecord collapseActions key={property.id} className="dashboard-property-card" language={language} title={property.title} image={property.photos?.[0]?.thumbnailUrl || property.photos?.[0]?.url}
                         meta={`${property.reference} · ${getOperationLabel(property.operation, language)}${property.offMarket ? ' · Off-market' : ''}`}
                         status={copy.dashboard.propertyStatusOptions[property.status]} editLabel={copy.dashboard.editProperty} onEdit={() => openEditPropertyEditor(property)} actions={<>
                           {historyButton('properties',property.id)}
@@ -5145,20 +5147,15 @@ export default function App({ initialPage } = {}) {
             {dashboardSection === 'inbox' && <Suspense fallback={<p>…</p>}><Inbox language={language} clients={dashboardClients} leads={leads} properties={dashboardProperties} visits={dashboardVisits} userId={authSession?.user?.id || 'local'} role={authAccess?.role || 'viewer'} initialContext={shortcut?.context || {}}
               onClient={client=>{goDashboard('clients');openClientEditor(client)}} onProperty={openEditPropertyEditor} onLead={lead=>openShortcut('leads',{leadId:lead.id})} onVisit={openCreateVisit} onTask={draft=>openShortcut('tasks',{draft,followup:true})} /></Suspense>}
 
-            {dashboardSection === 'tasks' ? <Tasks initialDraft={shortcut?.draft} followup={shortcut?.followup} language={language} clients={dashboardClients} leads={leads} properties={dashboardProperties} onSaving={() => setDashboardNotice('')} onSaved={(kind) => setDashboardNotice(kind === 'deleted' ? copy.dashboard.taskDeleted : copy.dashboard.taskSaved)} /> : null}
-
-            {dashboardSection === 'visits' ? (
-              <section className="dashboard-visits-section dashboard-section">
-                <header className="crm-section-heading crm-list-heading">
-                  <h2>{copy.dashboard.visitsLabel}</h2>
-                  <button type="button" className="solid-button crm-create-button" onClick={() => openCreateVisit()}>
-                    {copy.dashboard.newVisit}
-                  </button>
-                </header>
-
-
-
-                <div className="dashboard-property-filters">
+            {['tasks', 'visits', 'task-history', 'visit-history'].includes(dashboardSection) && <Tasks
+              view={dashboardSection === 'visits' ? 'tasks' : dashboardSection} onNavigate={goDashboard}
+              initialDraft={shortcut?.draft} followup={shortcut?.followup}
+              language={language} clients={dashboardClients} leads={leads} properties={dashboardProperties}
+              visits={dashboardVisits} onVisit={openVisitEditor} onNewVisit={() => openCreateVisit()}
+              onSaving={() => setDashboardNotice('')}
+              onSaved={kind => setDashboardNotice(kind === 'deleted' ? copy.dashboard.taskDeleted : copy.dashboard.taskSaved)}
+              visitList={dashboardSection === 'visit-history' && <>
+                <div className="dashboard-property-filters schedule-filters">
                   <label>
                     <span>{copy.dashboard.visitFilters.search}</span>
                     <input
@@ -5169,15 +5166,16 @@ export default function App({ initialPage } = {}) {
                   </label>
                   <label>
                     <span>{copy.dashboard.visitFilters.status}</span>
-                    <CustomSelect
+                    <select
                       value={visitFilters.status}
-                      onChange={(value) => setVisitFilters((current) => ({ ...current, status: value }))}
-                      options={[{ value: 'all', label: copy.catalog.all }, ...visitStatusOptions]}
-                      className="dashboard-filter-select"
-                      ariaLabel={copy.dashboard.visitFilters.status}
-                      light
-                    />
+                      onChange={(event) => setVisitFilters((current) => ({ ...current, status: event.target.value }))}
+                    >
+                      <option value="all">{copy.catalog.all}</option>
+                      {visitStatusOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                    </select>
                   </label>
+                  <SchedulePeriodFilter language={language} start={visitFilters.start} end={visitFilters.end}
+                    onChange={(boundary, value) => setVisitFilters(current => ({ ...current, [boundary]: value }))} />
                 </div>
 
                 {filteredDashboardVisits.length ? (
@@ -5190,8 +5188,8 @@ export default function App({ initialPage } = {}) {
                       const emailLink = buildVisitEmail(visit, linkedProperty, linkedClient, messageLanguage)
 
                       return (
-                        <CrmRecord key={visit.id} className="dashboard-visit-card" language={language} title={visit.contactName}
-                          meta={<strong className="task-deadline">{formatDate(visit.scheduledAt, language)} · {visit.durationMinutes || 60} min</strong>}
+                        <CrmRecord collapseActions key={visit.id} className="dashboard-visit-card" language={language} title={visit.contactName}
+                          meta={<strong className="task-deadline">{formatVisitTime(visit.scheduledAt, language, { dateStyle:'medium', timeStyle:'short' })} · {visit.durationMinutes || 60} min</strong>}
                           status={copy.dashboard.visitStatusOptions[visit.status]} editLabel={copy.dashboard.editVisit} onEdit={() => openVisitEditor(visit)}
                           fields={[
                             { label: copy.dashboard.visitColumns.contact, value: [visit.contactPhone, visit.contactEmail].filter(Boolean).join(' · ') },
@@ -5211,8 +5209,8 @@ export default function App({ initialPage } = {}) {
                     <p>{copy.dashboard.visitsEmpty}</p>
                   </div>
                 )}
-              </section>
-            ) : null}
+              </>}
+            />}
 
             {dashboardSection === 'clients' ? (
               <section className="dashboard-clients-section dashboard-section">
@@ -5265,7 +5263,7 @@ export default function App({ initialPage } = {}) {
                     {filteredDashboardClients.map((client) => {
                       const links = contactLinks(client)
                       return (
-                        <CrmRecord key={client.id} className="dashboard-client-card" language={language}
+                        <CrmRecord collapseActions key={client.id} className="dashboard-client-card" language={language}
                           title={`${client.name} ${client.surname}`} meta={getOperationLabel(client.operation, language)}
                           status={copy.dashboard.clientStatusOptions[client.status]} editLabel={copy.dashboard.editClient} onEdit={() => openClientEditor(client)} actions={<>
                             {historyButton('clients',client.id)}
@@ -5596,110 +5594,113 @@ export default function App({ initialPage } = {}) {
         </main>
       ) : null}
 
-      {canOpenDashboard && showVisitPage && (
-        <CrmEditorPage title={visitEditorId ? copy.dashboard.editVisit : copy.dashboard.newVisit}
-          backLabel={recordBackLabels.visits} onBack={closeVisitEditor} busy={visitSaving} error={dataError}>
-          <form className="dashboard-visit-form" onSubmit={handleVisitSubmit}>
-            <label>
-              <span>{copy.dashboard.visitFields.client}</span>
-              <CustomSelect
-                value={visitForm.clientId}
-                onChange={handleVisitClientChange}
-                options={clientOptions}
-                className="dashboard-form-select"
-                ariaLabel={copy.dashboard.visitFields.client}
-                light
-              />
-            </label>
-            <label>
-              <span>{copy.dashboard.visitFields.property}</span>
-              <CustomSelect
-                value={visitForm.propertyId}
-                onChange={(value) => setVisitForm((current) => ({ ...current, propertyId: value, location: dashboardProperties.find(property => property.id === value)?.privateAddress || '' }))}
-                options={propertyOptions}
-                className="dashboard-form-select"
-                ariaLabel={copy.dashboard.visitFields.property}
-                light
-              />
-            </label>
-            <label>
-              <span>{copy.dashboard.visitFields.scheduledAt}</span>
-              <input
-                type="datetime-local"
-                value={visitForm.scheduledAt}
-                onChange={(event) => setVisitForm((current) => ({ ...current, scheduledAt: event.target.value }))}
-                required
-              />
-            </label>
-            <label>
-              <span>{copy.dashboard.visitFields.durationMinutes}</span>
-              <input
-                type="number"
-                min="15"
-                step="15"
-                value={visitForm.durationMinutes}
-                onChange={(event) => setVisitForm((current) => ({ ...current, durationMinutes: event.target.value }))}
-              />
-            </label>
-            <label>
-              <span>{copy.dashboard.visitFields.contactName}</span>
-              <input
-                type="text"
-                value={visitForm.contactName}
-                onChange={(event) => setVisitForm((current) => ({ ...current, contactName: event.target.value }))}
-                required
-              />
-            </label>
-            <label>
-              <span>{copy.dashboard.visitFields.contactPhone}</span>
-              <input
-                type="text"
-                value={visitForm.contactPhone}
-                onChange={(event) => setVisitForm((current) => ({ ...current, contactPhone: event.target.value }))}
-              />
-            </label>
-            <label>
-              <span>{copy.dashboard.visitFields.contactEmail}</span>
-              <input
-                type="email"
-                value={visitForm.contactEmail}
-                onChange={(event) => setVisitForm((current) => ({ ...current, contactEmail: event.target.value }))}
-              />
-            </label>
-            <label>
-              <span>{copy.dashboard.visitFields.status}</span>
-              <CustomSelect
-                value={visitForm.status}
-                onChange={(value) => setVisitForm((current) => ({ ...current, status: value }))}
-                options={visitStatusOptions}
-                className="dashboard-form-select"
-                ariaLabel={copy.dashboard.visitFields.status}
-                light
-              />
-            </label>
-            <label className="dashboard-property-form-full">
-              <span>{copy.dashboard.visitFields.location}</span>
-              <input
-                type="text"
-                value={visitForm.location}
-                onChange={(event) => setVisitForm((current) => ({ ...current, location: event.target.value }))}
-              />
-            </label>
-            <label className="dashboard-property-form-full">
-              <span>{copy.dashboard.visitFields.notes}</span>
-              <textarea
-                value={visitForm.notes}
-                onChange={(event) => setVisitForm((current) => ({ ...current, notes: event.target.value }))}
-              />
-            </label>
-            <div className="dashboard-editor-actions dashboard-property-form-full">
-              {visitEditorId && <button type="button" className="dashboard-editor-secondary" disabled={visitSaving} onClick={handleDeleteVisit}>{copy.dashboard.deleteVisit}</button>}
-              <button type="submit" className="dashboard-property-submit" disabled={visitSaving}>
-                {visitSaving ? copy.dashboard.saving : visitEditorId ? copy.dashboard.updateVisit : copy.dashboard.addVisit}
-              </button>
-            </div>
-          </form>
-        </CrmEditorPage>
+      {canOpenDashboard && showVisitDialog && (
+        <div className="dashboard-page schedule-visit-dialog">
+          <EditorDialog className="schedule-editor" title={visitEditorId ? copy.dashboard.editVisit : copy.dashboard.newVisit}
+            closeLabel={copy.dashboard.closeEditor} onClose={closeVisitEditor} busy={visitSaving}>
+            {dataError && <p role="alert" className="dashboard-auth-error">{dataError}</p>}
+            <form className="dashboard-visit-form" onSubmit={handleVisitSubmit}>
+              <label>
+                <span>{copy.dashboard.visitFields.client}</span>
+                <CustomSelect
+                  value={visitForm.clientId}
+                  onChange={handleVisitClientChange}
+                  options={clientOptions}
+                  className="dashboard-form-select"
+                  ariaLabel={copy.dashboard.visitFields.client}
+                  light
+                />
+              </label>
+              <label>
+                <span>{copy.dashboard.visitFields.property}</span>
+                <CustomSelect
+                  value={visitForm.propertyId}
+                  onChange={(value) => setVisitForm((current) => ({ ...current, propertyId: value, location: dashboardProperties.find(property => property.id === value)?.privateAddress || '' }))}
+                  options={propertyOptions}
+                  className="dashboard-form-select"
+                  ariaLabel={copy.dashboard.visitFields.property}
+                  light
+                />
+              </label>
+              <label>
+                <span>{copy.dashboard.visitFields.scheduledAt} · Europe/Madrid</span>
+                <input
+                  type="datetime-local"
+                  value={visitForm.scheduledAt}
+                  onChange={(event) => setVisitForm((current) => ({ ...current, scheduledAt: event.target.value }))}
+                  required
+                />
+              </label>
+              <label>
+                <span>{copy.dashboard.visitFields.durationMinutes}</span>
+                <input
+                  type="number"
+                  min="15"
+                  step="15"
+                  value={visitForm.durationMinutes}
+                  onChange={(event) => setVisitForm((current) => ({ ...current, durationMinutes: event.target.value }))}
+                />
+              </label>
+              <label>
+                <span>{copy.dashboard.visitFields.contactName}</span>
+                <input
+                  type="text"
+                  value={visitForm.contactName}
+                  onChange={(event) => setVisitForm((current) => ({ ...current, contactName: event.target.value }))}
+                  required
+                />
+              </label>
+              <label>
+                <span>{copy.dashboard.visitFields.contactPhone}</span>
+                <input
+                  type="text"
+                  value={visitForm.contactPhone}
+                  onChange={(event) => setVisitForm((current) => ({ ...current, contactPhone: event.target.value }))}
+                />
+              </label>
+              <label>
+                <span>{copy.dashboard.visitFields.contactEmail}</span>
+                <input
+                  type="email"
+                  value={visitForm.contactEmail}
+                  onChange={(event) => setVisitForm((current) => ({ ...current, contactEmail: event.target.value }))}
+                />
+              </label>
+              <label>
+                <span>{copy.dashboard.visitFields.status}</span>
+                <CustomSelect
+                  value={visitForm.status}
+                  onChange={(value) => setVisitForm((current) => ({ ...current, status: value }))}
+                  options={visitStatusOptions}
+                  className="dashboard-form-select"
+                  ariaLabel={copy.dashboard.visitFields.status}
+                  light
+                />
+              </label>
+              <label className="dashboard-property-form-full">
+                <span>{copy.dashboard.visitFields.location}</span>
+                <input
+                  type="text"
+                  value={visitForm.location}
+                  onChange={(event) => setVisitForm((current) => ({ ...current, location: event.target.value }))}
+                />
+              </label>
+              <label className="dashboard-property-form-full">
+                <span>{copy.dashboard.visitFields.notes}</span>
+                <textarea
+                  value={visitForm.notes}
+                  onChange={(event) => setVisitForm((current) => ({ ...current, notes: event.target.value }))}
+                />
+              </label>
+              <div className="dashboard-editor-actions dashboard-property-form-full">
+                {visitEditorId && <button type="button" className="dashboard-editor-secondary" disabled={visitSaving} onClick={handleDeleteVisit}>{copy.dashboard.deleteVisit}</button>}
+                <button type="submit" className="crm-create-button" disabled={visitSaving}>
+                  {visitSaving ? copy.dashboard.saving : visitEditorId ? copy.dashboard.updateVisit : copy.dashboard.addVisit}
+                </button>
+              </div>
+            </form>
+          </EditorDialog>
+        </div>
       )}
 
       {canOpenDashboard && showClientPage && (
@@ -6147,9 +6148,6 @@ export default function App({ initialPage } = {}) {
         <main className="owner-page">
           <section className="owner-page-shell">
             <div className="owner-page-copy">
-              <button type="button" className="owner-back-link" onClick={goHome}>
-                {copy.ownerForm.back}
-              </button>
               <p className="section-label">{copy.ownerForm.label}</p>
               <h1>{copy.ownerForm.title}</h1>
               <p className="owner-page-lead">{copy.ownerForm.copyLead}</p>

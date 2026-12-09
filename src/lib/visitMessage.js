@@ -1,7 +1,8 @@
+import { formatVisitTime } from './visitTime'
+
 export function visitMessage(visit, property, client, language = 'es') {
-  const date = new Date(visit.scheduledAt)
-  if (Number.isNaN(date.getTime())) return null
-  const when = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(date)
+  const when = formatVisitTime(visit.scheduledAt, language, { dateStyle: 'long', timeStyle: 'short' })
+  if (!when) return null
   const name = visit.contactName || client?.name || ''
   const place = property?.privateAddress || visit.location || property?.title || ''
   return {

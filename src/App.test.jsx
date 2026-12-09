@@ -4,6 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import App, { fetchPublishedProperties, saveDashboardProperty, updateDashboardProperty } from './App'
 
+async function selectRecordAction(user, card, action) {
+  await user.click(within(card).getByRole('button', { name: /More options/ }))
+  await user.click(within(card).getByText(action))
+}
+
 const PROPERTY_FIXTURES = [
   {
     id: 'test-eixample', createdAt: '2026-08-20T10:00:00.000Z', title: 'Bright Eixample apartment with terrace and editorial rhythm.',
@@ -302,9 +307,7 @@ describe('KOHAUS app regressions', () => {
     const createdPropertyCard = screen.getByText('Barcelona penthouse for investor matching').closest('.dashboard-property-card')
     expect(createdPropertyCard?.querySelector('.crm-record-copy > p')).toHaveTextContent(/^KH[0-9]{4,}/)
 
-    await user.click(screen.getAllByRole('button', { name: 'Edit' }).find((button) =>
-      button.closest('.dashboard-property-card')?.textContent?.includes('Barcelona penthouse for investor matching'),
-    ))
+    await selectRecordAction(user, createdPropertyCard, 'Edit')
 
     expect(screen.queryByText('Update the property file without leaving the dashboard.')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Edit property', level: 1 })).toBeInTheDocument()
@@ -329,7 +332,7 @@ describe('KOHAUS app regressions', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss notification' }))
     expect(screen.queryByText('Property updated successfully.')).not.toBeInTheDocument()
     expect(screen.queryByText('Updated from the dashboard test flow.')).not.toBeInTheDocument()
-    await user.click(screen.getAllByRole('button', { name: 'Edit' }).find(button => button.closest('.dashboard-property-card')?.textContent?.includes('Barcelona penthouse updated from dashboard')))
+    await selectRecordAction(user, screen.getByText('Barcelona penthouse updated from dashboard').closest('article'), 'Edit')
     expect(screen.getByLabelText('Notes')).toHaveValue('Updated from the dashboard test flow.')
   }, 15000)
 
@@ -415,8 +418,8 @@ describe('KOHAUS app regressions', () => {
     window.localStorage.setItem('kohaus-dashboard-properties-v1', JSON.stringify([propertyWithPhoto]))
     renderApp('/?view=dashboard&section=properties&lang=en')
 
-    await screen.findByText(propertyWithPhoto.title)
-    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const card = (await screen.findByText(propertyWithPhoto.title)).closest('article')
+    await selectRecordAction(user, card, 'Edit')
     const removeButton = await screen.findByRole('button', { name: 'Remove photo: living-room.jpg' })
     await user.click(removeButton)
 
@@ -426,7 +429,7 @@ describe('KOHAUS app regressions', () => {
     await screen.findByText(propertyWithPhoto.title)
     const savedProperties = JSON.parse(window.localStorage.getItem('kohaus-dashboard-properties-v1'))
     expect(savedProperties[0].photos).toEqual([])
-    await user.click(screen.getByRole('button',{name:'Internal history'}))
+    await selectRecordAction(user, screen.getByText(propertyWithPhoto.title).closest('article'), 'Internal history')
     expect(await screen.findByText('Before: living-room.jpg')).toBeInTheDocument()
     expect(screen.getAllByText('After: —').length).toBeGreaterThan(0)
   })
@@ -461,7 +464,7 @@ describe('KOHAUS app regressions', () => {
     expect(screen.getByRole('button', { name: 'Publish · API pending' })).toBeDisabled()
   })
 
-  it('centers the Google Calendar action in visit cards', async () => {
+  it('navigates between the calendar and histories and edits a filtered visit', async () => {
     window.localStorage.setItem('kohaus-dashboard-visits-v1', JSON.stringify([
       {
         id: 'visit-calendar-test',
@@ -476,14 +479,31 @@ describe('KOHAUS app regressions', () => {
 
     renderApp('/?view=dashboard&section=visits&lang=en')
 
-    const calendarLink = await screen.findByRole('link', { name: 'Add to calendar' })
-    expect(calendarLink).toHaveClass('dashboard-calendar-link')
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Edit visit' }))
-    expect(screen.getByRole('heading', { name: 'Edit visit' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Visits and tasks calendar' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Task history' }))
+    expect(screen.getByRole('heading', { name: 'Task history' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back to calendar' }))
+    await user.click(screen.getByRole('button', { name: 'Visit history' }))
+    expect(screen.getByRole('heading', { name: 'Visit history' })).toBeVisible()
+    const calendarLink = await screen.findByText('Add to calendar')
+    expect(calendarLink).toHaveClass('dashboard-calendar-link')
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '01/09/2026' } })
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: '11/09/2026' } })
+    expect(screen.queryByText('Edit visit')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: '12/09/2026' } })
+    await user.click(screen.getByRole('button', { name: /More options/ }))
+    await user.click(screen.getByText('Edit visit'))
+    const editor = screen.getByRole('dialog', { name: 'Edit visit' })
+    expect(within(editor).getByLabelText(/Europe\/Madrid/)).toHaveValue('2026-09-12T12:00')
+    await user.click(within(editor).getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Back to viewings' }))
-    expect(screen.getByRole('link', { name: 'Add to calendar' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Visit history' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Dashboard', exact:true }))
+    await user.click(screen.getByRole('button', { name:'Monthly calendar' }))
+    expect(screen.getByRole('region', { name:'Visits and tasks calendar' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name:'Week' }))
+    expect(screen.getByRole('group', { name:'Agenda week' })).toBeVisible()
   })
 
   it('opens a lead in its own page and returns to the leads list', async () => {
@@ -521,9 +541,8 @@ describe('KOHAUS app regressions', () => {
     expect(await screen.findByText('Maya Costa')).toBeInTheDocument()
     expect(screen.getByText(/\+34 600 111 222/)).toBeInTheDocument()
 
-    await user.click(screen.getAllByRole('button', { name: 'Edit client' }).find((button) =>
-      button.closest('.dashboard-client-card')?.textContent?.includes('Maya Costa'),
-    ))
+    const clientCard = screen.getByText('Maya Costa').closest('.dashboard-client-card')
+    await selectRecordAction(user, clientCard, 'Edit client')
 
     expect(screen.getByRole('heading', { name: 'Edit client' })).toBeInTheDocument()
     const editPage = screen.getByRole('main')
@@ -533,7 +552,7 @@ describe('KOHAUS app regressions', () => {
     await user.click(within(editPage).getByRole('button', { name: 'Update client' }))
 
     expect(screen.queryByText('Qualified and ready for curated options.')).not.toBeInTheDocument()
-    await user.click(screen.getAllByRole('button', { name: 'Edit client' }).find(button => button.closest('.dashboard-client-card')?.textContent?.includes('Maya Costa')))
+    await selectRecordAction(user, screen.getByText('Maya Costa').closest('article'), 'Edit client')
     expect(within(screen.getByRole('main')).getByLabelText('Internal notes')).toHaveValue('Qualified and ready for curated options.')
 
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -688,12 +707,12 @@ it('records a client call and shows it again after navigating back to the list',
   const user=userEvent.setup()
   localStorage.setItem('kohaus-dashboard-clients-v1',JSON.stringify([{id:'contact-1',name:'Ana',surname:'Silva',operation:'comprar',status:'new',types:[],destinations:[],history:[]}]))
   renderApp('/?view=dashboard&section=clients&lang=en')
-  await user.click(await screen.findByRole('button',{name:'Internal history'}))
+  await selectRecordAction(user, (await screen.findByRole('heading', { name: 'Ana Silva' })).closest('article'), 'Internal history')
   await user.type(screen.getByLabelText('Description'),'Confirmed the viewing by phone')
   await user.click(screen.getByRole('button',{name:'Save'}))
   expect(await screen.findByText('Confirmed the viewing by phone')).toBeInTheDocument()
   await user.click(screen.getByRole('button',{name:'Back'}))
-  await user.click(screen.getByRole('button',{name:'Internal history'}))
+  await selectRecordAction(user, screen.getByRole('heading', { name: 'Ana Silva' }).closest('article'), 'Internal history')
   expect(await screen.findByText('Confirmed the viewing by phone')).toBeInTheDocument()
 })
 
@@ -701,7 +720,7 @@ it('schedules a client follow-up from history and opens today’s task from the 
   const user=userEvent.setup()
   localStorage.setItem('kohaus-dashboard-clients-v1',JSON.stringify([{id:'ana',name:'Ana',surname:'Silva',status:'new',operation:'comprar',types:[],destinations:[],history:[]}]))
   renderApp('/?view=dashboard&section=clients&lang=en')
-  await user.click(await screen.findByRole('button',{name:'Internal history'}))
+  await selectRecordAction(user, (await screen.findByRole('heading', { name: 'Ana Silva' })).closest('article'), 'Internal history')
   await user.click(screen.getByRole('button',{name:'Schedule next contact'}))
   const editor=within(await screen.findByRole('dialog'))
   expect(editor.getByLabelText('Client')).toHaveValue('ana')
