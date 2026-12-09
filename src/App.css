@@ -3949,7 +3949,7 @@
 .dashboard-entry-tools .dashboard-utilities select { min-width:8rem; }
 .dashboard-auth-shell { width:min(100%,27rem); margin-inline:auto; grid-template-columns:minmax(0,1fr); }
 .dashboard-login-brand { display:grid; justify-items:center; gap:16px; margin-bottom:24px; }
-.dashboard-login-brand img { display:block; height:auto; filter:brightness(0); }
+.dashboard-login-brand img { display:block; width:128px; height:auto; filter:brightness(0); }
 .page-shell .dashboard-page .dashboard-login-brand h1 {
   justify-self: start;
   margin: 0;
