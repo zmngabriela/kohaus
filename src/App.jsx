@@ -25,6 +25,7 @@ import { capitalizeCity, normalizeCity, cityKey, cityOptions, matchesDestination
 import PropertyOwner from './components/PropertyOwner'
 import PropertyAI from './components/PropertyAI'
 import { botCheck } from './lib/botCheck'
+import { r2PhotoUrl, uploadR2Photo } from './lib/r2PropertyMedia'
 import { clearSignedPhotoCache, safeExternalUrl, validatePhoto, validatePhotoContent, signPropertyPhotos, photosForStorage } from './lib/mediaSecurity'
 import PasswordRecovery from './components/PasswordRecovery'
 import PasswordSetup from './components/PasswordSetup'
@@ -2136,7 +2137,7 @@ async function fetchDashboardProperties(database = supabase, databaseEnabled = h
   }
   if (error) throw error
 
-  return signPropertyPhotos(data.map(mapPropertyFromSupabase), database, getPropertyMediaBucket())
+  return signPropertyPhotos(data.map(mapPropertyFromSupabase), database, getPropertyMediaBucket(), { dashboard: true })
 }
 
 function publicProperty(property) {
@@ -2173,33 +2174,31 @@ async function uploadPhotos(files) {
 
   const bucket = getPropertyMediaBucket()
   const uploaded = []
-
-  for (const original of files) {
-    const file = await optimizePhoto(original)
-    const extension = await validatePhotoContent(file)
+  const useR2 = import.meta.env.VITE_APP_ENV === 'development'
+    && window.location.hostname.endsWith('.kohaus.pages.dev')
+  const storePhoto = async (file, extension) => {
+    if (useR2) return uploadR2Photo(supabase, file)
     const path = `${crypto.randomUUID()}.${extension}`
     const { error } = await supabase.storage.from(bucket).upload(path, file, {
       cacheControl: '3600',
       upsert: false,
     })
+    if (error) throw error
+    return path
+  }
 
-    if (error) {
-      throw error
-    }
-
+  for (const original of files) {
+    const file = await optimizePhoto(original)
+    const path = await storePhoto(file, await validatePhotoContent(file))
     const thumbnail = await optimizePhoto(file, 800, 0.78)
-    let thumbnailPath
-    if (thumbnail.size < file.size) {
-      thumbnailPath = `${crypto.randomUUID()}.${await validatePhotoContent(thumbnail)}`
-      const result = await supabase.storage.from(bucket).upload(thumbnailPath, thumbnail, { cacheControl: '3600', upsert: false })
-      if (result.error) throw result.error
-    }
-    const { data } = supabase.storage.from(bucket).getPublicUrl(path)
+    const thumbnailPath = thumbnail.size < file.size
+      ? await storePhoto(thumbnail, await validatePhotoContent(thumbnail))
+      : undefined
     uploaded.push({
       ...(thumbnailPath ? { thumbnailPath } : {}),
       id: createId('photo'),
       name: file.name,
-      url: data.publicUrl,
+      url: useR2 ? r2PhotoUrl(path) : supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl,
       path,
     })
   }

@@ -10,7 +10,7 @@ export function createPropertyImageHandler(config, loadRows = loadPublicRows) {
    const rows = await loadRows(config)
    const property = rows.find(row => row.id === id && !row.off_market && ['active','closed'].includes(row.status))
    const image = property?.photos?.[0]?.url
-   const url = image ? new URL(image) : null
+   const url = image ? new URL(image, request.url) : null
    if (!url || url.protocol !== 'https:' || url.username || url.password) return new Response(null, {status:404})
    return new Response(null, {status:302, headers:{Location:url.href, 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff'}})
   } catch {
