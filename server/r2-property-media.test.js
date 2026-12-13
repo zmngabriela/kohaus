@@ -4,7 +4,7 @@ import {r2PhotoUrl} from '../src/lib/r2PropertyMedia.js'
 import {createR2PropertyMediaHandler} from './r2-property-media.js'
 
 const origin = 'https://dev.kohaus.pages.dev'
-const config = {url:`https://${environments.developmentProjectRef}.supabase.co`,key:'test'}
+const config = {url:`https://${environments.developmentProjectRef}.supabase.co`,key:'test',r2Development:true}
 const jpeg = Uint8Array.of(255,216,255,1,2,3)
 
 it('uploads to DEV, reads saved bytes across requests and gates private photos',async()=>{

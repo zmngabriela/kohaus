@@ -1,4 +1,3 @@
-import environments from '../config/environments.json' with {type:'json'}
 import {validatePhotoContent} from '../src/lib/mediaSecurity.js'
 import {isR2Photo, r2PhotoUrl} from '../src/lib/r2PropertyMedia.js'
 
@@ -42,7 +41,7 @@ export function createR2PropertyMediaHandler(config, fetcher = fetch) {
  return async ({request, env}) => {
   const url = new URL(request.url)
   const bucket = env.PROPERTY_MEDIA_R2
-  if (config.production || new URL(config.url).hostname !== `${environments.developmentProjectRef}.supabase.co` || !bucket) {
+  if (config.production || !config.r2Development || !bucket) {
    return reply(404, {error:'not_available'})
   }
 
