@@ -25,6 +25,7 @@ import { capitalizeCity, normalizeCity, cityKey, cityOptions, matchesDestination
 import PropertyOwner from './components/PropertyOwner'
 import PropertyAI from './components/PropertyAI'
 import { botCheck } from './lib/botCheck'
+import { r2PhotoUrl, uploadR2Photo } from './lib/r2PropertyMedia'
 import { clearSignedPhotoCache, safeExternalUrl, validatePhoto, validatePhotoContent, signPropertyPhotos, photosForStorage } from './lib/mediaSecurity'
 import PasswordRecovery from './components/PasswordRecovery'
 import PasswordSetup from './components/PasswordSetup'
@@ -2136,7 +2137,7 @@ async function fetchDashboardProperties(database = supabase, databaseEnabled = h
   }
   if (error) throw error
 
-  return signPropertyPhotos(data.map(mapPropertyFromSupabase), database, getPropertyMediaBucket())
+  return signPropertyPhotos(data.map(mapPropertyFromSupabase), database, getPropertyMediaBucket(), { dashboard: true })
 }
 
 function publicProperty(property) {
@@ -2173,33 +2174,33 @@ async function uploadPhotos(files) {
 
   const bucket = getPropertyMediaBucket()
   const uploaded = []
-
-  for (const original of files) {
-    const file = await optimizePhoto(original)
-    const extension = await validatePhotoContent(file)
+  const useR2 = import.meta.env.VITE_APP_ENV === 'development'
+    && window.location.hostname.endsWith('.kohaus.pages.dev')
+    || import.meta.env.VITE_APP_ENV === 'production'
+    && import.meta.env.VITE_PROPERTY_MEDIA_R2_UPLOAD === '1'
+  const storePhoto = async (file, extension) => {
+    if (useR2) return uploadR2Photo(supabase, file)
     const path = `${crypto.randomUUID()}.${extension}`
     const { error } = await supabase.storage.from(bucket).upload(path, file, {
       cacheControl: '3600',
       upsert: false,
     })
+    if (error) throw error
+    return path
+  }
 
-    if (error) {
-      throw error
-    }
-
+  for (const original of files) {
+    const file = await optimizePhoto(original)
+    const path = await storePhoto(file, await validatePhotoContent(file))
     const thumbnail = await optimizePhoto(file, 800, 0.78)
-    let thumbnailPath
-    if (thumbnail.size < file.size) {
-      thumbnailPath = `${crypto.randomUUID()}.${await validatePhotoContent(thumbnail)}`
-      const result = await supabase.storage.from(bucket).upload(thumbnailPath, thumbnail, { cacheControl: '3600', upsert: false })
-      if (result.error) throw result.error
-    }
-    const { data } = supabase.storage.from(bucket).getPublicUrl(path)
+    const thumbnailPath = thumbnail.size < file.size
+      ? await storePhoto(thumbnail, await validatePhotoContent(thumbnail))
+      : undefined
     uploaded.push({
       ...(thumbnailPath ? { thumbnailPath } : {}),
       id: createId('photo'),
       name: file.name,
-      url: data.publicUrl,
+      url: useR2 ? r2PhotoUrl(path) : supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl,
       path,
     })
   }
@@ -3675,28 +3676,26 @@ export default function App({ initialPage } = {}) {
     let active = true
 
     async function loadData() {
-      try {
-        const [loadedLeads, loadedProperties, loadedClients, loadedVisits] = await Promise.all([
-          fetchOwnerLeads(),
-          fetchDashboardProperties(),
-          fetchDashboardClients(),
-          fetchDashboardVisits(),
-        ])
+      const [loadedLeads, loadedProperties, loadedClients, loadedVisits] = await Promise.allSettled([
+        fetchOwnerLeads(),
+        fetchDashboardProperties(),
+        fetchDashboardClients(),
+        fetchDashboardVisits(),
+      ])
 
-        if (active) {
-          setLeads(loadedLeads)
-          setDashboardProperties(loadedProperties)
-          setDashboardClients(loadedClients)
-          setOpportunitiesLoading(false)
-          setDashboardVisits(loadedVisits)
-          setDataError('')
-        }
-      } catch (error) {
-        console.error(error)
-        if (active) {
-          setDataError(error.message || 'Não foi possível carregar os dados do banco de dados.')
-        }
-      }
+      if (!active) return
+      if (loadedLeads.status === 'fulfilled') setLeads(loadedLeads.value)
+      if (loadedProperties.status === 'fulfilled') setDashboardProperties(loadedProperties.value)
+      if (loadedClients.status === 'fulfilled') setDashboardClients(loadedClients.value)
+      if (loadedVisits.status === 'fulfilled') setDashboardVisits(loadedVisits.value)
+      setOpportunitiesLoading(false)
+
+      const failures = [loadedLeads, loadedProperties, loadedClients, loadedVisits]
+        .filter(result => result.status === 'rejected')
+      failures.forEach(({reason}) => console.error(reason))
+      setDataError(failures.length
+        ? failures[0].reason?.message || 'Não foi possível carregar todos os dados do banco de dados.'
+        : '')
     }
 
     loadData()

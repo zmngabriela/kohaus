@@ -1,3 +1,4 @@
+import environments from '../config/environments.json'
 import React from 'react'
 import { renderToString } from 'react-dom/server.edge'
 import App, { parseRoute, mapPropertyFromSupabase } from './App'
@@ -8,6 +9,9 @@ export const serverConfig = {
  url: import.meta.env.VITE_SUPABASE_URL,
  key: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
  bucket: import.meta.env.VITE_SUPABASE_PROPERTY_MEDIA_BUCKET || 'property-media',
+ r2Development: import.meta.env.VITE_APP_ENV === 'development'
+  && import.meta.env.VITE_SUPABASE_URL === `https://${environments.developmentProjectRef}.supabase.co`,
+ r2ProductionUpload: import.meta.env.VITE_PROPERTY_MEDIA_R2_UPLOAD === '1',
  production: import.meta.env.VITE_APP_ENV === 'production',
  origin: siteOrigin(import.meta.env.VITE_SITE_URL),
 }
