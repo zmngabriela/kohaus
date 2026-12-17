@@ -1,4 +1,4 @@
-import { localDate } from './lib/tasks'
+import { visitLocalTime } from './lib/visitTime'
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
@@ -718,13 +718,14 @@ it('records a client call and shows it again after navigating back to the list',
 
 it('schedules a client follow-up from history and opens today’s task from the daily agenda', async () => {
   const user=userEvent.setup()
+  const agendaDate = visitLocalTime(new Date()).slice(0, 10)
   localStorage.setItem('kohaus-dashboard-clients-v1',JSON.stringify([{id:'ana',name:'Ana',surname:'Silva',status:'new',operation:'comprar',types:[],destinations:[],history:[]}]))
   renderApp('/?view=dashboard&section=clients&lang=en')
   await selectRecordAction(user, (await screen.findByRole('heading', { name: 'Ana Silva' })).closest('article'), 'Internal history')
   await user.click(screen.getByRole('button',{name:'Schedule next contact'}))
   const editor=within(await screen.findByRole('dialog'))
   expect(editor.getByLabelText('Client')).toHaveValue('ana')
-  fireEvent.change(editor.getByLabelText('Due date'),{target:{value:localDate()}})
+  fireEvent.change(editor.getByLabelText('Due date'),{target:{value:agendaDate}})
   await user.click(editor.getByRole('button',{name:'Save task'}))
   await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await user.click(screen.getByRole('button',{name:'Dashboard',exact:true}))
@@ -733,5 +734,5 @@ it('schedules a client follow-up from history and opens today’s task from the 
   await waitFor(()=>expect(taskStatus).toHaveValue('completed'))
   expect(JSON.parse(localStorage.getItem('kohaus-dashboard-tasks-v1'))[0].status).toBe('completed')
   await user.click(await screen.findByRole('button',{name:/Follow up · Ana Silva/}))
-  expect(within(await screen.findByRole('dialog')).getByLabelText('Due date')).toHaveValue(localDate())
+  expect(within(await screen.findByRole('dialog')).getByLabelText('Due date')).toHaveValue(agendaDate)
 })

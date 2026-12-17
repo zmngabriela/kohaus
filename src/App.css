@@ -2135,6 +2135,7 @@
 }
 
 .property-hero {
+  position: relative;
   display: grid;
   gap: 0;
 }
@@ -3309,6 +3310,7 @@
 
 .listing-chips { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
 .listing-chips .listing-chip { position: static; }
+.property-hero > .listing-chips { z-index: 2; pointer-events: none; }
 
 /* Hero action shares its field labels; catalog keeps its compact action. */
 .search-panel > button {
