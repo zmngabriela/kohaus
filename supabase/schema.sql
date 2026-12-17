@@ -570,7 +570,7 @@ select id, created_at, title, reference, operation, destination, type, price_val
  'orientation',portal_data->'orientation','buildingYear',portal_data->'buildingYear',
  'energyConsumptionRating',portal_data->'energyConsumptionRating','energyEmissionsRating',portal_data->'energyEmissionsRating'
  ) end as portal_data
-from public.dashboard_properties where status in ('active', 'closed');
+from public.dashboard_properties where status in ('active', 'reserved', 'closed');
 revoke all on public.public_properties from public;
 grant select on public.public_properties to anon, authenticated;
 
@@ -739,7 +739,7 @@ create index if not exists dashboard_properties_photos_gin on public.dashboard_p
 create or replace function public.is_published_property_photo(object_name text)
 returns boolean language sql stable security definer set search_path = '' as $$
  select exists(select 1 from public.dashboard_properties p
- where p.status in ('active','closed') and not p.off_market
+ where p.status in ('active', 'reserved', 'closed') and not p.off_market
  and (p.photos @> jsonb_build_array(jsonb_build_object('path',object_name))
  or p.photos @> jsonb_build_array(jsonb_build_object('thumbnailPath',object_name))))
 $$;
@@ -858,7 +858,7 @@ alter table public.dashboard_properties add constraint dashboard_properties_feat
  check (portal_data->>'featuredSlot' is null or portal_data->>'featuredSlot' in ('1','2','3','4'));
 create unique index if not exists dashboard_properties_featured_slot_unique
  on public.dashboard_properties ((portal_data->>'featuredSlot'))
- where status = 'active' and not off_market and portal_data->>'featuredSlot' is not null;
+ where status in ('active', 'reserved', 'closed') and not off_market and portal_data->>'featuredSlot' is not null;
 
 -- Separate country from the existing municipality/city field.
 begin;
@@ -930,7 +930,7 @@ select id, created_at, title, reference, operation, destination, type, price_val
  'orientation',portal_data->'orientation','buildingYear',portal_data->'buildingYear',
  'energyConsumptionRating',portal_data->'energyConsumptionRating','energyEmissionsRating',portal_data->'energyEmissionsRating'
  ) end as portal_data, country
-from public.dashboard_properties where status in ('active', 'closed');
+from public.dashboard_properties where status in ('active', 'reserved', 'closed');
 revoke all on public.public_properties from public;
 grant select on public.public_properties to anon, authenticated;
 commit;
