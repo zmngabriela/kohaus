@@ -1,6 +1,9 @@
+import { isPublishedListing } from './publicListings.js'
+
 export const FEATURED_LIMIT = 4
 export const featuredSlot = property => Number(property.portalData?.featuredSlot || 0)
-export const isFeatured = property => property.status === 'active' && !property.offMarket && [1, 2, 3, 4].includes(featuredSlot(property))
+export const canBeFeatured = property => isPublishedListing(property) && !property.offMarket
+export const isFeatured = property => canBeFeatured(property) && [1, 2, 3, 4].includes(featuredSlot(property))
 export function availableFeaturedSlots(properties, editingId) {
   const used = new Set(properties.filter(property => property.id !== editingId && isFeatured(property)).map(featuredSlot))
   return [1, 2, 3, 4].filter(slot => !used.has(slot))
