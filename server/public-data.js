@@ -1,3 +1,4 @@
+import {isPublishedListing} from '../src/lib/publicListings.js'
 const fields = 'country,id,created_at,title,reference,operation,destination,type,price_value,currency,surface,rooms,bathrooms,status,off_market,observations,photos,portal_data'
 export async function loadPublicRows(config, fetcher = fetch) {
  const endpoint = new URL('/rest/v1/public_properties',config.url)
@@ -9,7 +10,7 @@ export async function loadPublicRows(config, fetcher = fetch) {
  if (!response.ok) throw new Error('Public catalog unavailable')
  const rows = await response.json()
  if (!Array.isArray(rows)) throw new Error('Invalid public catalog')
- const published = rows.filter(row=>['active','closed'].includes(row.status)).map(row=>{
+ const published = rows.filter(row=>isPublishedListing(row)).map(row=>{
   const safe = Object.fromEntries(fields.split(',').map(key=>[key,row[key]]))
   if (safe.off_market) { safe.photos=[]; safe.observations=''; safe.portal_data={} }
   return safe
