@@ -1,3 +1,4 @@
+import {publishedListingStatuses} from '../src/lib/publicListings.js'
 import {validatePhotoContent} from '../src/lib/mediaSecurity.js'
 import {isR2Photo, r2PhotoUrl} from '../src/lib/r2PropertyMedia.js'
 
@@ -27,7 +28,7 @@ async function published(config, key, fetcher) {
  const endpoint = new URL('/rest/v1/public_properties', config.url)
  const headers = {apikey:config.key}
  if (config.key?.includes('.')) headers.Authorization = `Bearer ${config.key}`
- endpoint.search = new URLSearchParams({select:'id',status:'in.(active,closed)',off_market:'eq.false',limit:'1'})
+ endpoint.search = new URLSearchParams({select:'id',status:`in.(${publishedListingStatuses.join(',')})`,off_market:'eq.false',limit:'1'})
  for (const field of ['path','thumbnailPath']) {
   endpoint.searchParams.set('photos',`cs.${JSON.stringify([{[field]:key}])}`)
   const response = await fetcher(endpoint, {headers,signal:AbortSignal.timeout(10000)})

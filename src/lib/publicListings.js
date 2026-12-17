@@ -1,4 +1,5 @@
-export const isPublishedListing = property => ['active', 'closed'].includes(property.status)
+export const publishedListingStatuses = ['active', 'reserved', 'closed']
+export const isPublishedListing = property => publishedListingStatuses.includes(property.status)
 export const belongsInCatalog = (property, offMarket) => isPublishedListing(property) && (offMarket ? property.offMarket : !property.offMarket || property.status === 'closed')
 export function listingLabels(property, language) {
   const copy = { pt: ['Vendido', 'Alugado', 'Imagem ilustrativa'], es: ['Vendido', 'Alquilado', 'Imagen ilustrativa'], en: ['Sold', 'Rented', 'Illustrative image'] }[language] || ['Sold', 'Rented', 'Illustrative image']
