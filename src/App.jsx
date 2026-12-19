@@ -17,7 +17,7 @@ import RecordHistory from './components/RecordHistory'
 import { recordChanges } from './lib/recordHistory'
 import { propertyNumericRules, portalNumericRules, clientNumericRules, validateNumericFields } from './lib/numericFields'
 import PropertyMedia from './components/PropertyMedia'
-import { availableFeaturedSlots, selectFeatured } from './lib/featuredProperties'
+import { availableFeaturedSlots, canBeFeatured, selectFeatured } from './lib/featuredProperties'
 import Seo from './components/Seo'
 import { optimizePhoto } from './lib/optimizePhoto'
 import PropertyEditorActions from './components/PropertyEditorActions'
@@ -36,7 +36,7 @@ import { useVisibleDropdown } from './lib/useVisibleDropdown'
 import HeroVideo from './components/HeroVideo'
 import { propertyTranslations } from './lib/propertyTranslations'
 import PrivacyConsent from './components/PrivacyConsent'
-import { isPublishedListing, belongsInCatalog, listingLabels, closedListingsLast } from './lib/publicListings'
+import { isPublishedListing, belongsInCatalog, publishedListingStatuses, listingLabels, closedListingsLast } from './lib/publicListings'
 import { AboutPage, ContactPage, companyContact, companyCopy } from './components/CompanyPages'
 import { LegalPage } from './components/Legal'
 import CookieConsent from './components/CookieConsent'
@@ -458,6 +458,7 @@ const COPY = {
       propertyStatusOptions: {
         draft: 'Borrador',
         active: 'Activo',
+        reserved: 'Reservado',
         paused: 'Pausado',
         closed: 'Cerrado',
       },
@@ -887,6 +888,7 @@ const COPY = {
       propertyStatusOptions: {
         draft: 'Draft',
         active: 'Active',
+        reserved: 'Reserved',
         paused: 'Paused',
         closed: 'Closed',
       },
@@ -1316,6 +1318,7 @@ const COPY = {
       propertyStatusOptions: {
         draft: 'Rascunho',
         active: 'Ativo',
+        reserved: 'Reservado',
         paused: 'Pausado',
         closed: 'Fechado',
       },
@@ -2153,7 +2156,7 @@ async function fetchPublishedProperties(database = supabase, databaseEnabled = h
   const { data, error } = await database
     .from('public_properties')
     .select('*')
-    .in('status', ['active', 'closed'])
+    .in('status', publishedListingStatuses)
     .order('created_at', { ascending: false })
 
   if (error) {
@@ -3843,7 +3846,7 @@ export default function App({ initialPage } = {}) {
 
   const featuredProperties = selectFeatured(catalogProperties)
   const featuredSlots = availableFeaturedSlots(dashboardProperties, propertyEditor.propertyId)
-  const featuredEligible = propertyForm.status === 'active' && !propertyForm.offMarket
+  const featuredEligible = canBeFeatured(propertyForm)
   const featuredSelected = featuredEligible && Boolean(propertyForm.portalData?.featuredSlot)
   const featuredRemaining = Math.max(0, featuredSlots.length - (featuredSelected ? 1 : 0))
 
@@ -5429,7 +5432,7 @@ export default function App({ initialPage } = {}) {
               <label className="offmarket-toggle">
                 <input type="checkbox" checked={featuredSelected} disabled={!featuredEligible || (!featuredSelected && !featuredSlots.length)} onChange={event => setPropertyForm(current => ({ ...current, portalData: { ...current.portalData, featuredSlot: event.target.checked ? featuredSlots[0] : null } }))} />
                 <span>{language === 'pt' ? 'Destaque na home' : language === 'es' ? 'Destacado en inicio' : 'Featured on homepage'}</span>
-                <small>{!featuredEligible ? (language === 'pt' ? 'Disponível para imóveis ativos que não sejam off-market.' : language === 'es' ? 'Disponible para inmuebles activos que no sean off-market.' : 'Available for active properties that are not off-market.') : (language === 'pt' ? `${featuredRemaining} de 4 vagas disponíveis. Salve para aplicar.` : language === 'es' ? `${featuredRemaining} de 4 plazas disponibles. Guarda para aplicar.` : `${featuredRemaining} of 4 slots available. Save to apply.`)}</small>
+                <small>{!featuredEligible ? (language === 'pt' ? 'Disponível para imóveis publicados fora do off-market.' : language === 'es' ? 'Disponible para inmuebles publicados fuera de off-market.' : 'Available for published properties outside off-market.') : (language === 'pt' ? `${featuredRemaining} de 4 vagas disponíveis. Salve para aplicar.` : language === 'es' ? `${featuredRemaining} de 4 plazas disponibles. Guarda para aplicar.` : `${featuredRemaining} of 4 slots available. Save to apply.`)}</small>
               </label>
               </div>
               <label className="dashboard-property-form-full">
@@ -6307,6 +6310,7 @@ export default function App({ initialPage } = {}) {
                 backgroundImage: `linear-gradient(rgba(18, 14, 12, 0.12), rgba(18, 14, 12, 0.26)), url(${selectedProperty.image})`,
               }}
             />
+            <div className="listing-chips">{listingLabels(selectedProperty, language).map(label => <span className="listing-chip" key={label}>{label}</span>)}</div>
             <div className="property-hero-shell">
               <div className="property-breadcrumbs">
                 <button type="button" onClick={() => goCatalog(selectedProperty.operation, selectedProperty.destination)}>
@@ -6603,7 +6607,9 @@ export default function App({ initialPage } = {}) {
                       <h3><a href={toSearch({view: 'anuncio', propertyId: property.id, language})} onClick={event => { event.preventDefault(); event.stopPropagation(); goProperty(property) }}>{text.title}</a></h3>
                       <p>{propertyMeta}</p>
                     </div>
-                    <PropertyMedia className={`featured-property-image${property.offMarket ? '' : ' property-watermark'}`} src={property.thumbnail} alt={property.photos?.[0]?.caption || text.title} />
+                    <PropertyMedia className={`featured-property-image${property.offMarket ? '' : ' property-watermark'}`} src={property.thumbnail} alt={property.photos?.[0]?.caption || text.title}>
+                      <div className="listing-chips">{listingLabels(property, language).map(label => <span className="listing-chip" key={label}>{label}</span>)}</div>
+                    </PropertyMedia>
                   </article>
                 )
               })}
