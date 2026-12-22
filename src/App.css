@@ -3538,11 +3538,36 @@
 .page-shell .dashboard-page :is(form,.crm-extension-form) .custom-select-trigger :is(span,strong) {
   font-size:inherit;
 }
-.page-shell .dashboard-page :is(.dashboard-editor-sheet .dashboard-editor-close,.tasks-actions > :is(button,.task-calendar-link),.crm-extension-form > fieldset > button,form button[type='submit'],.dashboard-editor-actions .dashboard-editor-secondary) {
+/* Text actions share the dimensions of Save changes across the CRM. */
+.page-shell :is(.dashboard-page, .dashboard-entry-tools, .inbox-preview-page) :is(
+  .outline-button,
+  .solid-button,
+  .crm-create-button,
+  .dashboard-property-cta,
+  .dashboard-property-edit,
+  .dashboard-editor-close,
+  .dashboard-editor-secondary,
+  .dashboard-client-reset,
+  .invoice-delete-button,
+  .dashboard-lead-actions > button,
+  .tasks-actions > :is(button, .task-calendar-link),
+  .tasks-filters > button,
+  .crm-extension-form > fieldset > button,
+  .inbox-composer .inbox-composer-bottom > .solid-button,
+  form button[type='submit']
+) {
   min-height:34px;
   padding:6px 12px;
   font-size:var(--type-caption);
   line-height:1.3;
+}
+.page-shell .dashboard-page .dashboard-editor-secondary {
+  background:var(--paper);
+  color:var(--ink);
+  font-weight:700;
+}
+.page-shell .dashboard-page .dashboard-editor-secondary:not(:disabled):hover {
+  background:var(--paper-deep);
 }
 .dashboard-page .dashboard-editor-head { align-items:center; }
 .dashboard-page .dashboard-editor-head h2 { margin:0; }
@@ -3635,7 +3660,6 @@
   border:0;
   background:transparent;
 }
-.dashboard-page .dashboard-content .tasks-filters > button { min-height:42px; }
 @media (width > 1180px) {
   .dashboard-content .dashboard-property-filters { display:flex; }
   .dashboard-content .dashboard-property-filters > label { flex:1; }
