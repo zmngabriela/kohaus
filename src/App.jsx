@@ -4203,7 +4203,7 @@ export default function App({ initialPage } = {}) {
 
   async function handleDeleteProperty() {
     if (propertySaveLock.current) return
-    const cleanR2 = hasSupabaseConfig && supabase && !import.meta.env.DEV && import.meta.env.VITE_APP_ENV === 'development'
+    const cleanR2 = hasSupabaseConfig && supabase && !import.meta.env.DEV && ['development', 'production'].includes(import.meta.env.VITE_APP_ENV)
     const confirmation = language === 'pt'
       ? 'Excluir este imóvel definitivamente? As visitas e tarefas serão mantidas sem o vínculo.'
       : language === 'es'
@@ -4278,7 +4278,7 @@ export default function App({ initialPage } = {}) {
       setDataError('')
       closePropertyEditor()
       setDashboardNotice(propertyEditor.mode === 'edit' ? copy.dashboard.propertySaved : copy.dashboard.propertyCreated)
-      if (propertyEditor.mode === 'edit' && hasSupabaseConfig && supabase && !import.meta.env.DEV && import.meta.env.VITE_APP_ENV === 'development') {
+      if (propertyEditor.mode === 'edit' && hasSupabaseConfig && supabase && !import.meta.env.DEV && ['development', 'production'].includes(import.meta.env.VITE_APP_ENV)) {
         const pending = await cleanR2PropertyMedia(supabase, propertyEditor.propertyId).catch(() => true)
         if (pending) setDashboardNotice(`${copy.dashboard.propertySaved} ${language === 'pt' ? 'A limpeza dos arquivos no R2 ficou pendente.' : language === 'es' ? 'Quedó pendiente la limpieza de los archivos en R2.' : 'R2 file cleanup is pending.'}`)
       }

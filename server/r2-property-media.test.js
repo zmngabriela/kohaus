@@ -53,7 +53,10 @@ it('uploads to DEV, reads saved bytes across requests and gates private photos',
  expect((await enabled({env:prodEnv,request:post(jpeg,'image/jpeg')})).status).toBe(201)
 })
 
-it('deletes only the keys retired by the DEV database and reports storage failures', async () => {
+it.each([
+ {name:'DEV', production:false, binding:'PROPERTY_MEDIA_R2'},
+ {name:'PROD', production:true, binding:'PROPERTY_MEDIA_R2_PROD'},
+])('cleans retired media only in the $name bucket', async ({production, binding}) => {
  const path = 'r2/12345678-1234-1234-1234-123456789abc.jpg'
  const thumbnail = 'r2/12345678-1234-1234-1234-123456789abc.webp'
  const shared = 'r2/22345678-1234-1234-1234-123456789abc.jpg'
@@ -67,13 +70,14 @@ it('deletes only the keys retired by the DEV database and reports storage failur
   if (url.pathname.endsWith('/property_media_removals')) return new Response(null,{status:204})
   expect(url.pathname).toBe('/rest/v1/rpc/retire_property_media')
   expect(options.headers.apikey).toBe('test-only')
-  expect(JSON.parse(options.body)).toEqual({target_id:'property-test', delete_property:options.body.includes('true')})
+  expect(JSON.parse(options.body)).toEqual({target_id:'property-test', delete_property:!failStorage})
   deletedPropertyCount++
   return Response.json([path, thumbnail])
  }
  const env = {
   SUPABASE_SECRET_KEY:'test-only',
-  PROPERTY_MEDIA_R2:{async delete(keys) {
+  [production ? 'PROPERTY_MEDIA_R2' : 'PROPERTY_MEDIA_R2_PROD']:{delete:() => { throw new Error('Wrong environment bucket') }},
+  [binding]:{async delete(keys) {
    if (failStorage) throw new Error('test failure')
    keys.forEach(key => objects.delete(key))
   }},
@@ -81,8 +85,8 @@ it('deletes only the keys retired by the DEV database and reports storage failur
  const request = (method = 'DELETE') => new Request(origin+'/api/property-media?propertyId=property-test', {
   method,headers:{Origin:origin,Authorization:'Bearer dev-user'},
  })
- const handler = createR2PropertyMediaHandler(config, fetcher)
- expect((await createR2PropertyMediaHandler({...config,production:true},fetcher)({env,request:request()})).status).toBe(404)
+ const handler = createR2PropertyMediaHandler({...config,production}, fetcher)
+ expect((await handler({env:{},request:request()})).status).toBe(404)
  role = 'viewer'
  expect((await handler({env,request:request()})).status).toBe(403)
  expect(deletedPropertyCount).toBe(0)
