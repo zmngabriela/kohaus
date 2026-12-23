@@ -16,3 +16,16 @@ export async function uploadR2Photo(database, file) {
  if (!isR2Photo(path)) throw new Error('O armazenamento de DEV retornou uma referência inválida.')
  return path
 }
+
+export async function cleanR2PropertyMedia(database, propertyId, {deleteProperty = false} = {}) {
+ const {data} = await database.auth.getSession()
+ const token = data?.session?.access_token
+ if (!token) throw new Error('Faça login novamente para excluir o imóvel.')
+ const response = await fetch(`${r2MediaEndpoint}?propertyId=${encodeURIComponent(propertyId)}`, {
+  method:deleteProperty ? 'DELETE' : 'PATCH',
+  headers:{Authorization:`Bearer ${token}`},
+ })
+ if (!response.ok) throw new Error('Não foi possível excluir o imóvel.')
+ const {cleanupPending} = await response.json()
+ return cleanupPending
+}

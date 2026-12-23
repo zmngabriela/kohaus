@@ -47,6 +47,42 @@ export function createR2PropertyMediaHandler(config, fetcher = fetch) {
   }
 
   try {
+   if (['DELETE','PATCH'].includes(request.method)) {
+    if (request.headers.get('Origin') !== url.origin) return reply(403, {error:'invalid_origin'})
+    const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1]
+    if (!['admin','editor'].includes(await crmRole(config,token,fetcher))) return reply(403, {error:'forbidden'})
+    const propertyId = url.searchParams.get('propertyId')
+    if (!propertyId || propertyId.length > 200) return reply(400, {error:'invalid_property'})
+    if (!env.SUPABASE_SECRET_KEY) return reply(503, {error:'media_unavailable'})
+    const secret = env.SUPABASE_SECRET_KEY
+    const response = await fetcher(new URL('/rest/v1/rpc/retire_property_media',config.url), {
+     method:'POST',
+     headers:{apikey:secret, 'Content-Type':'application/json', ...(secret.includes('.') ? {Authorization:`Bearer ${secret}`} : {})},
+     body:JSON.stringify({target_id:propertyId, delete_property:request.method === 'DELETE'}),
+     signal:AbortSignal.timeout(10000),
+    })
+    if (!response.ok) return reply(503, {error:'delete_unavailable'})
+    const paths = await response.json()
+    try {
+     for (let offset=0; offset<paths.length; offset+=100) {
+      const keys = paths.slice(offset,offset+100)
+      await bucket.delete(keys)
+      const pending = new URL('/rest/v1/property_media_removals',config.url)
+      pending.search = new URLSearchParams({property_id:`eq.${propertyId}`,path:`in.(${keys.join(',')})`})
+      const acknowledged = await fetcher(pending,{
+       method:'DELETE',
+       headers:{apikey:secret, ...(secret.includes('.') ? {Authorization:`Bearer ${secret}`} : {})},
+       signal:AbortSignal.timeout(10000),
+      })
+      if (!acknowledged.ok) throw new Error('Could not acknowledge R2 cleanup')
+     }
+     return reply(200,{cleanupPending:false})
+    } catch (error) {
+     console.error('R2 property media cleanup failed', error)
+     return reply(200,{cleanupPending:true})
+    }
+   }
+
    if (request.method === 'POST') {
     if (request.headers.get('Origin') !== url.origin) return reply(403, {error:'invalid_origin'})
     const role = await crmRole(config, request.headers.get('Authorization')?.match(/^Bearer (\S+)$/)?.[1], fetcher)

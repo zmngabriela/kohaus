@@ -52,3 +52,47 @@ it('uploads to DEV, reads saved bytes across requests and gates private photos',
  const enabled = createR2PropertyMediaHandler({...config,production:true,r2ProductionUpload:true},fetcher)
  expect((await enabled({env:prodEnv,request:post(jpeg,'image/jpeg')})).status).toBe(201)
 })
+
+it.each([
+ {name:'DEV', production:false, binding:'PROPERTY_MEDIA_R2'},
+ {name:'PROD', production:true, binding:'PROPERTY_MEDIA_R2_PROD'},
+])('cleans retired media only in the $name bucket', async ({production, binding}) => {
+ const path = 'r2/12345678-1234-1234-1234-123456789abc.jpg'
+ const thumbnail = 'r2/12345678-1234-1234-1234-123456789abc.webp'
+ const shared = 'r2/22345678-1234-1234-1234-123456789abc.jpg'
+ const objects = new Set([path, thumbnail, shared])
+ let role = 'editor'
+ let failStorage = false
+ let deletedPropertyCount = 0
+ const fetcher = async (url, options) => {
+  if (url.pathname === '/auth/v1/user') return Response.json({id:'tester'})
+  if (url.pathname.endsWith('/dashboard_users')) return Response.json([{role}])
+  if (url.pathname.endsWith('/property_media_removals')) return new Response(null,{status:204})
+  expect(url.pathname).toBe('/rest/v1/rpc/retire_property_media')
+  expect(options.headers.apikey).toBe('test-only')
+  expect(JSON.parse(options.body)).toEqual({target_id:'property-test', delete_property:!failStorage})
+  deletedPropertyCount++
+  return Response.json([path, thumbnail])
+ }
+ const env = {
+  SUPABASE_SECRET_KEY:'test-only',
+  [production ? 'PROPERTY_MEDIA_R2' : 'PROPERTY_MEDIA_R2_PROD']:{delete:() => { throw new Error('Wrong environment bucket') }},
+  [binding]:{async delete(keys) {
+   if (failStorage) throw new Error('test failure')
+   keys.forEach(key => objects.delete(key))
+  }},
+ }
+ const request = (method = 'DELETE') => new Request(origin+'/api/property-media?propertyId=property-test', {
+  method,headers:{Origin:origin,Authorization:'Bearer dev-user'},
+ })
+ const handler = createR2PropertyMediaHandler({...config,production}, fetcher)
+ expect((await handler({env:{},request:request()})).status).toBe(404)
+ role = 'viewer'
+ expect((await handler({env,request:request()})).status).toBe(403)
+ expect(deletedPropertyCount).toBe(0)
+ role = 'editor'
+ expect(await (await handler({env,request:request()})).json()).toEqual({cleanupPending:false})
+ expect([...objects]).toEqual([shared])
+ failStorage = true
+ expect(await (await handler({env,request:request('PATCH')})).json()).toEqual({cleanupPending:true})
+})

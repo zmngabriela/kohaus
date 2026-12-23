@@ -25,7 +25,7 @@ import { capitalizeCity, normalizeCity, cityKey, cityOptions, matchesDestination
 import PropertyOwner from './components/PropertyOwner'
 import PropertyAI from './components/PropertyAI'
 import { botCheck } from './lib/botCheck'
-import { r2PhotoUrl, uploadR2Photo } from './lib/r2PropertyMedia'
+import { cleanR2PropertyMedia, r2PhotoUrl, uploadR2Photo } from './lib/r2PropertyMedia'
 import { clearSignedPhotoCache, safeExternalUrl, validatePhoto, validatePhotoContent, signPropertyPhotos, photosForStorage } from './lib/mediaSecurity'
 import PasswordRecovery from './components/PasswordRecovery'
 import PasswordSetup from './components/PasswordSetup'
@@ -4203,11 +4203,25 @@ export default function App({ initialPage } = {}) {
 
   async function handleDeleteProperty() {
     if (propertySaveLock.current) return
-    if (!window.confirm(language === 'pt' ? 'Excluir este imóvel definitivamente? As visitas e tarefas serão mantidas sem o vínculo. As fotos não serão apagadas do armazenamento.' : language === 'es' ? '¿Eliminar este inmueble definitivamente? Las visitas y tareas se conservarán sin vínculo. Las fotos permanecerán en almacenamiento.' : 'Permanently delete this property? Viewings and tasks will remain unlinked. Stored photos will be retained.')) return
+    const cleanR2 = hasSupabaseConfig && supabase && !import.meta.env.DEV && ['development', 'production'].includes(import.meta.env.VITE_APP_ENV)
+    const confirmation = language === 'pt'
+      ? 'Excluir este imóvel definitivamente? As visitas e tarefas serão mantidas sem o vínculo.'
+      : language === 'es'
+        ? '¿Eliminar este inmueble definitivamente? Las visitas y tareas se conservarán sin vínculo.'
+        : 'Permanently delete this property? Viewings and tasks will remain unlinked.'
+    const cleanupNotice = language === 'pt'
+      ? 'As fotos e miniaturas do R2 sem uso em outros imóveis também serão removidas.'
+      : language === 'es'
+        ? 'También se eliminarán las fotos y miniaturas de R2 que no se usen en otros inmuebles.'
+        : 'R2 photos and thumbnails unused by other properties will also be removed.'
+    if (!window.confirm(cleanR2 ? `${confirmation} ${cleanupNotice}` : confirmation)) return
     setDashboardNotice('')
     propertySaveLock.current=true;setPropertySaving(true)
     try {
-      if (hasSupabaseConfig && supabase) {
+      let cleanupPending = false
+      if (cleanR2) {
+        cleanupPending = await cleanR2PropertyMedia(supabase, propertyEditor.propertyId, {deleteProperty:true})
+      } else if (hasSupabaseConfig && supabase) {
         const {data,error}=await supabase.from('dashboard_properties').delete().eq('id',propertyEditor.propertyId).select('id')
         if(error || !data?.length)throw error || new Error('Não foi possível excluir o imóvel.')
       } else {
@@ -4219,7 +4233,9 @@ export default function App({ initialPage } = {}) {
       }
       const next=dashboardProperties.filter(p=>p.id!==propertyEditor.propertyId)
       setDashboardProperties(next);setPublishedProperties(next.filter(isPublishedListing).map(publicProperty));setDataError('');closePropertyEditor()
-      setDashboardNotice(copy.dashboard.propertyDeleted)
+      setDashboardNotice(cleanupPending
+        ? `${copy.dashboard.propertyDeleted} ${language === 'pt' ? 'A limpeza dos arquivos no R2 ficou pendente.' : language === 'es' ? 'Quedó pendiente la limpieza de los archivos en R2.' : 'R2 file cleanup is pending.'}`
+        : copy.dashboard.propertyDeleted)
     } catch(error){setDataError(error.message)} finally{propertySaveLock.current=false;setPropertySaving(false)}
   }
 
@@ -4262,6 +4278,10 @@ export default function App({ initialPage } = {}) {
       setDataError('')
       closePropertyEditor()
       setDashboardNotice(propertyEditor.mode === 'edit' ? copy.dashboard.propertySaved : copy.dashboard.propertyCreated)
+      if (propertyEditor.mode === 'edit' && hasSupabaseConfig && supabase && !import.meta.env.DEV && ['development', 'production'].includes(import.meta.env.VITE_APP_ENV)) {
+        const pending = await cleanR2PropertyMedia(supabase, propertyEditor.propertyId).catch(() => true)
+        if (pending) setDashboardNotice(`${copy.dashboard.propertySaved} ${language === 'pt' ? 'A limpeza dos arquivos no R2 ficou pendente.' : language === 'es' ? 'Quedó pendiente la limpieza de los archivos en R2.' : 'R2 file cleanup is pending.'}`)
+      }
     } catch (error) {
       console.error(error)
       setDataError(error.message?.includes('dashboard_properties_featured_slot') ? (language === 'pt' ? 'Essa vaga de destaque foi ocupada por outro imóvel. Atualize a página e selecione novamente.' : language === 'es' ? 'Esta plaza está ocupada. Actualiza la página y selecciona de nuevo.' : 'This featured slot is occupied. Refresh the page and select again.') : error.message || 'Não foi possível salvar o imóvel no banco de dados.')
